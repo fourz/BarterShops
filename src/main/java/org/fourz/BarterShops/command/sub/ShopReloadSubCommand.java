@@ -59,10 +59,14 @@ public class ShopReloadSubCommand implements SubCommand {
 
             // FIX 8df42120: Clear in-memory caches after config reload
             // SignManager: reload all barter signs from database
+            // #2119: read the shops first; a failed read keeps the current signs (no fail-open)
+            boolean shopsKept = false;
             if (plugin.getSignManager() != null) {
-                plugin.getSignManager().clearSigns();
-                plugin.getSignManager().loadSignsFromDatabase();
-                logger.debug("Cleared and reloaded barter signs from database");
+                int shops = plugin.getSignManager().reloadSignsFromDatabase();
+                shopsKept = shops < 0;
+                if (!shopsKept) {
+                    logger.debug("Reloaded " + shops + " barter shops from database");
+                }
             }
 
             // TemplateManager: reload templates
@@ -75,7 +79,13 @@ public class ShopReloadSubCommand implements SubCommand {
             long duration = System.currentTimeMillis() - startTime;
             logger.info("Configuration and caches reloaded by " + sender.getName() + " (" + duration + "ms)");
 
-            sender.sendMessage(ChatColor.GREEN + "BarterShops configuration and caches reloaded!");
+            if (shopsKept) {
+                sender.sendMessage(ChatColor.translateAlternateColorCodes('&',
+                    "&e⚠ Configuration reloaded, but the shop database could not be read: "
+                    + "the shops already loaded are kept. Check the console."));
+            } else {
+                sender.sendMessage(ChatColor.GREEN + "BarterShops configuration and caches reloaded!");
+            }
             sender.sendMessage(ChatColor.GRAY + "Reload completed in " + duration + "ms");
 
         } catch (Exception e) {

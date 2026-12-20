@@ -85,34 +85,71 @@ public class SignManager implements Listener {
         try {
             // Synchronous during startup: DB query blocks briefly, then block access
             // runs on main thread (required for Bukkit API safety)
-            java.util.List<ShopDataDTO> shops = plugin.getShopRepository().findAllActive().join();
-            int loaded = 0;
-            int skippedNoSign = 0;
-            int deferred = 0;
-            deferredShops.clear();
-            for (ShopDataDTO shop : shops) {
-                Location signLoc = shop.getSignLocation();
-                if (signLoc == null || signLoc.getWorld() == null) {
-                    // World not loaded — defer for later hydration via WorldLoadEvent
-                    if (shop.locationWorld() != null) {
-                        deferredShops.computeIfAbsent(shop.locationWorld(), k -> new ArrayList<>()).add(shop);
-                        deferred++;
-                    }
-                    continue;
-                }
-
-                if (hydrateShop(shop, signLoc)) {
-                    loaded++;
-                } else {
-                    skippedNoSign++;
-                }
-            }
-            logger.info("Hydrated " + loaded + "/" + shops.size() + " barter signs from database"
-                + (deferred > 0 ? " (deferred " + deferred + " in unloaded worlds: " + String.join(", ", deferredShops.keySet()) + ")" : "")
-                + (skippedNoSign > 0 ? " (skipped " + skippedNoSign + " no sign block)" : ""));
+            hydrateAll(plugin.getShopRepository().findAllActive().join());
         } catch (Exception ex) {
             logger.error("Failed to load signs from database", ex);
         }
+    }
+
+    /**
+     * Replaces the in-memory signs with the database's active shops, for {@code /shop reload}.
+     * The shops are read first; only a successful read clears and refills the cache. When the
+     * database cannot be read the current signs stay, so shop protection never fails open
+     * (fourz/Ravenkaft-Dev#2119: the old clear-then-load emptied the cache on a DB failure and
+     * still reported success). Call on the main thread.
+     *
+     * @return the number of active shops read, or -1 when the read failed and nothing changed
+     */
+    public int reloadSignsFromDatabase() {
+        if (plugin.getShopRepository() == null) {
+            logger.warning("Shop repository not available - shop signs not reloaded");
+            return -1;
+        }
+        List<ShopDataDTO> shops;
+        try {
+            shops = plugin.getShopRepository().findAllActiveOrFail().join();
+        } catch (Exception ex) {
+            logger.warning("Shop signs not reloaded, the current ones are kept: the database could not be read ("
+                    + rootMessage(ex) + ")");
+            return -1;
+        }
+        clearSigns();
+        hydrateAll(shops);
+        return shops.size();
+    }
+
+    /** Puts each shop into the in-memory map, or defers it when its world is not loaded. */
+    private void hydrateAll(List<ShopDataDTO> shops) {
+        int loaded = 0;
+        int skippedNoSign = 0;
+        int deferred = 0;
+        deferredShops.clear();
+        for (ShopDataDTO shop : shops) {
+            Location signLoc = shop.getSignLocation();
+            if (signLoc == null || signLoc.getWorld() == null) {
+                // World not loaded — defer for later hydration via WorldLoadEvent
+                if (shop.locationWorld() != null) {
+                    deferredShops.computeIfAbsent(shop.locationWorld(), k -> new ArrayList<>()).add(shop);
+                    deferred++;
+                }
+                continue;
+            }
+
+            if (hydrateShop(shop, signLoc)) {
+                loaded++;
+            } else {
+                skippedNoSign++;
+            }
+        }
+        logger.info("Hydrated " + loaded + "/" + shops.size() + " barter signs from database"
+            + (deferred > 0 ? " (deferred " + deferred + " in unloaded worlds: " + String.join(", ", deferredShops.keySet()) + ")" : "")
+            + (skippedNoSign > 0 ? " (skipped " + skippedNoSign + " no sign block)" : ""));
+    }
+
+    private static String rootMessage(Throwable e) {
+        Throwable t = e;
+        while (t.getCause() != null) t = t.getCause();
+        return t.getClass().getSimpleName() + (t.getMessage() != null ? ": " + t.getMessage() : "");
     }
 
     /**
@@ -691,91 +728,106 @@ public class SignManager implements Listener {
      * @return CompletableFuture with reloaded BarterSign, or null if not found/error
      */
     public java.util.concurrent.CompletableFuture<BarterSign> reloadShopFromDatabase(int shopId) {
-        return java.util.concurrent.CompletableFuture.supplyAsync(() -> {
-            try {
-                // Step 1: Load fresh DTO from database
-                ShopDataDTO shopData = plugin.getShopRepository().findById(shopId)
-                    .get(5, java.util.concurrent.TimeUnit.SECONDS)
-                    .orElse(null);
-
-                if (shopData == null) {
-                    logger.warning("Cannot reload shop " + shopId + " - not found in database");
-                    return null;
-                }
-
-                // Step 2: Find old BarterSign by location
-                Location signLoc = shopData.getSignLocation();
-                if (signLoc == null || signLoc.getWorld() == null) {
-                    logger.warning("Cannot reload shop " + shopId + " - invalid sign location");
-                    return null;
-                }
-
-                BarterSign oldSign = barterSigns.get(signLoc);
-                if (oldSign == null) {
-                    logger.warning("Cannot reload shop " + shopId + " - sign not in cache at " + signLoc);
-                    return null;
-                }
-
-                // Step 3: Build new BarterSign with updated owner
-                BarterSign.Builder builder = new BarterSign.Builder()
-                    .id(oldSign.getId())
-                    .owner(shopData.ownerUuid())  // NEW OWNER from database
-                    .signLocation(signLoc)
-                    .container(oldSign.getContainer())
-                    .mode(oldSign.getMode())  // Preserve current mode
-                    .type(oldSign.getType())
-                    .signSideDisplayFront(oldSign.getSignSideDisplayFront())
-                    .signSideDisplayBack(oldSign.getSignSideDisplayBack());
-
-                BarterSign newSign = builder.build();
-                newSign.setShopId(shopId);
-
-                // Copy configuration from old sign
-                newSign.setStackable(oldSign.isStackable());
-                if (oldSign.getItemOffering() != null) {
-                    newSign.configureStackableShop(oldSign.getItemOffering(), oldSign.getItemOffering().getAmount());
-                }
-                if (oldSign.getPriceItem() != null) {
-                    newSign.configurePrice(oldSign.getPriceItem(), oldSign.getPriceAmount());
-                }
-                for (ItemStack payment : oldSign.getAcceptedPayments()) {
-                    newSign.addPaymentOption(payment, payment.getAmount());
-                }
-                newSign.setTypeDetected(oldSign.isTypeDetected());
-                // Admin flag and group were dropped here, so a reload demoted admin shops and
-                // lost co-owner access. Group comes from the fresh row: a transfer clears it (#2118).
-                newSign.setAdmin(oldSign.isAdmin());
-                newSign.setGroupId(shopData.groupId() != null ? shopData.groupId() : 0);
-
-                // Step 4: CRITICAL - Unregister old ShopContainer wrapper under the UUID it was
-                // registered with (a session-created shop uses a random one, #2117)
-                if (oldSign.getShopContainerWrapper() != null) {
-                    unregisterContainerGuard(oldSign);
-                }
-
-                // Step 5: Rebuild ShopContainer wrapper with new BarterSign
-                Container container = oldSign.getContainer();
-                if (container != null) {
-                    UUID shopUuid = java.util.UUID.nameUUIDFromBytes(("bartershop:" + newSign.getShopId()).getBytes());
-                    ShopContainer newContainer = createShopContainerFromBarterSign(newSign, container, shopUuid);
-                    newSign.setShopContainerWrapper(newContainer);
-
-                    // Register new wrapper with validation listener
-                    plugin.getContainerManager().getValidationListener()
-                        .registerContainer(newContainer);
-                }
-
-                // Step 6: Update cache
-                barterSigns.put(signLoc, newSign);
-
-                logger.info("Reloaded shop " + shopId + " with new owner: " + shopData.ownerUuid());
-                return newSign;
-
-            } catch (Exception e) {
+        // Step 1 reads the row off the main thread; steps 2-6 touch the sign map and the
+        // validation listener's plain HashMaps, so they run on the main thread (#2119)
+        return plugin.getShopRepository().findById(shopId)
+            .orTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+            .thenApplyAsync(row -> applyReloadedRow(shopId, row.orElse(null)), this::runOnMainThread)
+            .exceptionally(e -> {
                 logger.error("Failed to reload shop " + shopId + " from database", e);
                 return null;
+            });
+    }
+
+    /** Runs a task on the server thread: at once when already there, else on the next tick. */
+    private void runOnMainThread(Runnable task) {
+        if (Bukkit.isPrimaryThread()) {
+            task.run();
+        } else {
+            plugin.getServer().getScheduler().runTask(plugin, task);
+        }
+    }
+
+    /** Steps 2-6 of {@link #reloadShopFromDatabase}: rebuild the cached sign from the fresh row. Main thread. */
+    private BarterSign applyReloadedRow(int shopId, ShopDataDTO shopData) {
+        try {
+            if (shopData == null) {
+                logger.warning("Cannot reload shop " + shopId + " - not found in database");
+                return null;
             }
-        });
+
+            // Step 2: Find old BarterSign by location
+            Location signLoc = shopData.getSignLocation();
+            if (signLoc == null || signLoc.getWorld() == null) {
+                logger.warning("Cannot reload shop " + shopId + " - invalid sign location");
+                return null;
+            }
+
+            BarterSign oldSign = barterSigns.get(signLoc);
+            if (oldSign == null) {
+                logger.warning("Cannot reload shop " + shopId + " - sign not in cache at " + signLoc);
+                return null;
+            }
+
+            // Step 3: Build new BarterSign with updated owner
+            BarterSign.Builder builder = new BarterSign.Builder()
+                .id(oldSign.getId())
+                .owner(shopData.ownerUuid())  // NEW OWNER from database
+                .signLocation(signLoc)
+                .container(oldSign.getContainer())
+                .mode(oldSign.getMode())  // Preserve current mode
+                .type(oldSign.getType())
+                .signSideDisplayFront(oldSign.getSignSideDisplayFront())
+                .signSideDisplayBack(oldSign.getSignSideDisplayBack());
+
+            BarterSign newSign = builder.build();
+            newSign.setShopId(shopId);
+
+            // Copy configuration from old sign
+            newSign.setStackable(oldSign.isStackable());
+            if (oldSign.getItemOffering() != null) {
+                newSign.configureStackableShop(oldSign.getItemOffering(), oldSign.getItemOffering().getAmount());
+            }
+            if (oldSign.getPriceItem() != null) {
+                newSign.configurePrice(oldSign.getPriceItem(), oldSign.getPriceAmount());
+            }
+            for (ItemStack payment : oldSign.getAcceptedPayments()) {
+                newSign.addPaymentOption(payment, payment.getAmount());
+            }
+            newSign.setTypeDetected(oldSign.isTypeDetected());
+            // Admin flag and group were dropped here, so a reload demoted admin shops and
+            // lost co-owner access. Group comes from the fresh row: a transfer clears it (#2118).
+            newSign.setAdmin(oldSign.isAdmin());
+            newSign.setGroupId(shopData.groupId() != null ? shopData.groupId() : 0);
+
+            // Step 4: CRITICAL - Unregister old ShopContainer wrapper under the UUID it was
+            // registered with (a session-created shop uses a random one, #2117)
+            if (oldSign.getShopContainerWrapper() != null) {
+                unregisterContainerGuard(oldSign);
+            }
+
+            // Step 5: Rebuild ShopContainer wrapper with new BarterSign
+            Container container = oldSign.getContainer();
+            if (container != null) {
+                UUID shopUuid = java.util.UUID.nameUUIDFromBytes(("bartershop:" + newSign.getShopId()).getBytes());
+                ShopContainer newContainer = createShopContainerFromBarterSign(newSign, container, shopUuid);
+                newSign.setShopContainerWrapper(newContainer);
+
+                // Register new wrapper with validation listener
+                plugin.getContainerManager().getValidationListener()
+                    .registerContainer(newContainer);
+            }
+
+            // Step 6: Update cache
+            barterSigns.put(signLoc, newSign);
+
+            logger.info("Reloaded shop " + shopId + " with new owner: " + shopData.ownerUuid());
+            return newSign;
+
+        } catch (Exception e) {
+            logger.error("Failed to reload shop " + shopId + " from database", e);
+            return null;
+        }
     }
 
     /**

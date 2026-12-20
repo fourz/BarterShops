@@ -40,7 +40,8 @@ public class NotificationManager {
         this.plugin = plugin;
         this.logger = LogManager.getInstance(plugin, "NotificationManager");
         this.preferences = new ConcurrentHashMap<>();
-        this.notificationQueue = new LinkedList<>();
+        // Filled on the main thread, drained by an async timer: needs a thread-safe queue (#2119)
+        this.notificationQueue = new java.util.concurrent.LinkedBlockingQueue<>(MAX_QUEUE_SIZE);
         startQueueProcessor();
         logger.debug("NotificationManager initialized");
     }
@@ -346,11 +347,9 @@ public class NotificationManager {
      * Adds a notification to the delivery queue.
      */
     private void queueNotification(PendingNotification notification) {
-        if (notificationQueue.size() >= MAX_QUEUE_SIZE) {
+        if (!notificationQueue.offer(notification)) {
             logger.warning("Notification queue full, dropping notification");
-            return;
         }
-        notificationQueue.offer(notification);
     }
 
     /**

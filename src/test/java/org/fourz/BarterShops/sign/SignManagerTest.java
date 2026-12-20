@@ -358,6 +358,51 @@ class SignManagerTest {
 
             assertTrue(signManager.getBarterSigns().isEmpty());
         }
+
+        private void createOneSign() {
+            try (MockedStatic<LogManager> logManagerStatic = mockStatic(LogManager.class)) {
+                logManagerStatic.when(() -> LogManager.getInstance(any(), anyString())).thenReturn(logger);
+                signManager = new SignManager(plugin);
+            }
+            SignChangeEvent signChangeEvent = mock(SignChangeEvent.class);
+            when(signChangeEvent.getLine(0)).thenReturn("[barter]");
+            when(signChangeEvent.getPlayer()).thenReturn(player);
+            when(signChangeEvent.getBlock()).thenReturn(signBlock);
+            when(signBlock.getState()).thenReturn(sign);
+            when(sign.getBlockData()).thenReturn(wallSign);
+            when(wallSign.getFacing()).thenReturn(BlockFace.NORTH);
+            when(signBlock.getRelative(BlockFace.SOUTH)).thenReturn(mock(Block.class));
+            when(signBlock.getRelative(BlockFace.SOUTH).getState()).thenReturn(container);
+            when(player.hasPermission("bartershops.create")).thenReturn(true);
+            signManager.onSignChange(signChangeEvent);
+            assertEquals(1, signManager.getBarterSigns().size());
+        }
+
+        @Test
+        @DisplayName("Reload keeps the loaded shops when the database cannot be read (#2119)")
+        void reload_dbFailure_keepsSigns() {
+            createOneSign();
+            var repo = mock(org.fourz.BarterShops.data.repository.IShopRepository.class);
+            when(plugin.getShopRepository()).thenReturn(repo);
+            when(repo.findAllActiveOrFail()).thenReturn(
+                java.util.concurrent.CompletableFuture.failedFuture(new java.sql.SQLException("database is locked")));
+
+            assertEquals(-1, signManager.reloadSignsFromDatabase());
+            assertEquals(1, signManager.getBarterSigns().size(), "a failed read must not empty the cache");
+        }
+
+        @Test
+        @DisplayName("Reload replaces the shops after a successful read (#2119)")
+        void reload_success_replacesSigns() {
+            createOneSign();
+            var repo = mock(org.fourz.BarterShops.data.repository.IShopRepository.class);
+            when(plugin.getShopRepository()).thenReturn(repo);
+            when(repo.findAllActiveOrFail()).thenReturn(
+                java.util.concurrent.CompletableFuture.completedFuture(java.util.List.of()));
+
+            assertEquals(0, signManager.reloadSignsFromDatabase());
+            assertTrue(signManager.getBarterSigns().isEmpty(), "a good read of zero shops clears the cache");
+        }
     }
 
     // ====== Sign Protection Tests ======
