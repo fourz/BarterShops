@@ -463,30 +463,50 @@ public class ShopRepositoryImpl implements IShopRepository {
         if (fallbackTracker.isInFallbackMode()) {
             return CompletableFuture.completedFuture(List.of());
         }
-
         return CompletableFuture.supplyAsync(() -> {
-            String sql = "SELECT * FROM " + t("shops") + " WHERE is_active = TRUE";
-            List<ShopDataDTO> shops = new ArrayList<>();
-
-            try (Connection conn = connectionProvider.getConnection();
-                 PreparedStatement stmt = conn.prepareStatement(sql);
-                 ResultSet rs = stmt.executeQuery()) {
-
-                while (rs.next()) {
-                    int shopId = rs.getInt("shop_id");
-                    Map<String, String> metadata = loadMetadataInternal(conn, shopId);
-                    shops.add(mapRowToShop(rs, metadata));
-                }
-
-                fallbackTracker.recordSuccess();
-                return shops;
-
+            try {
+                return queryAllActive();
             } catch (SQLException e) {
-                fallbackTracker.recordFailure("Find all active shops failed: " + e.getMessage());
                 logger.error("Failed to find all active shops: " + e.getMessage());
-                return shops;
+                return new ArrayList<>();
             }
         }, executor);
+    }
+
+    @Override
+    public CompletableFuture<List<ShopDataDTO>> findAllActiveOrFail() {
+        if (fallbackTracker.isInFallbackMode()) {
+            return CompletableFuture.failedFuture(
+                    new IllegalStateException("shop database is in fallback mode"));
+        }
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return queryAllActive();
+            } catch (SQLException e) {
+                logger.error("Failed to find all active shops: " + e.getMessage());
+                throw new java.util.concurrent.CompletionException(e);
+            }
+        }, executor);
+    }
+
+    /** Reads every active shop; records success or failure on the fallback tracker. */
+    private List<ShopDataDTO> queryAllActive() throws SQLException {
+        String sql = "SELECT * FROM " + t("shops") + " WHERE is_active = TRUE";
+        List<ShopDataDTO> shops = new ArrayList<>();
+        try (Connection conn = connectionProvider.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql);
+             ResultSet rs = stmt.executeQuery()) {
+            while (rs.next()) {
+                int shopId = rs.getInt("shop_id");
+                Map<String, String> metadata = loadMetadataInternal(conn, shopId);
+                shops.add(mapRowToShop(rs, metadata));
+            }
+            fallbackTracker.recordSuccess();
+            return shops;
+        } catch (SQLException e) {
+            fallbackTracker.recordFailure("Find all active shops failed: " + e.getMessage());
+            throw e;
+        }
     }
 
     @Override

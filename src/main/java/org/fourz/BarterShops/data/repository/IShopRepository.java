@@ -158,6 +158,16 @@ public interface IShopRepository {
     CompletableFuture<List<ShopDataDTO>> findAllActive();
 
     /**
+     * Finds all active shops, and fails instead of answering an empty list when the database cannot
+     * be read (fallback mode or an SQL error). For callers that replace a cache with the result, such
+     * as {@code /shop reload}: an empty answer from a failed read must not look like "no shops"
+     * (fourz/Ravenkaft-Dev#2119).
+     *
+     * @return the active shops; completes exceptionally when the read failed
+     */
+    CompletableFuture<List<ShopDataDTO>> findAllActiveOrFail();
+
+    /**
      * Finds all shops (including inactive).
      *
      * @return CompletableFuture containing list of all shops

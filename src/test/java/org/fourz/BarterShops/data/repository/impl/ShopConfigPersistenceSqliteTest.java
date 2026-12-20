@@ -100,6 +100,30 @@ class ShopConfigPersistenceSqliteTest {
     }
 
     @Test
+    void findAllActiveOrFailReturnsTheShops() throws Exception {
+        insertShop();
+        assertEquals(1, shops.findAllActiveOrFail().get(5, TimeUnit.SECONDS).size());
+    }
+
+    @Test
+    void findAllActiveOrFailFailsInFallbackModeWhereFindAllActiveAnswersEmpty() throws Exception {
+        insertShop();
+        when(tracker.isInFallbackMode()).thenReturn(true);
+        assertTrue(shops.findAllActive().get(5, TimeUnit.SECONDS).isEmpty(), "old contract: empty, not an error");
+        assertThrows(java.util.concurrent.ExecutionException.class,
+                () -> shops.findAllActiveOrFail().get(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void findAllActiveOrFailFailsOnAnSqlError() throws Exception {
+        insertShop();
+        exec("DROP TABLE bs_shops");
+        assertTrue(shops.findAllActive().get(5, TimeUnit.SECONDS).isEmpty());
+        assertThrows(java.util.concurrent.ExecutionException.class,
+                () -> shops.findAllActiveOrFail().get(5, TimeUnit.SECONDS));
+    }
+
+    @Test
     void configSaveLeavesGroupIdAlone() throws Exception {
         int shopId = insertShop();
         exec("UPDATE bs_shops SET group_id = 7 WHERE shop_id = " + shopId);
