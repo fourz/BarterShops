@@ -25,6 +25,11 @@ public class ShopRepositoryImpl implements IShopRepository {
     private final LogManager logger;
     private final ExecutorService executor;
 
+    /** "Now" in UTC for this pool's dialect (#2821). */
+    private String now() {
+        return org.fourz.BarterShops.data.Dialects.nowUtc(connectionProvider.getDatabaseType());
+    }
+
     // Table name helper
     private String t(String baseName) {
         return connectionProvider.table(baseName);
@@ -75,13 +80,13 @@ public class ShopRepositoryImpl implements IShopRepository {
             if (isInsert) {
                 sql = "INSERT INTO " + t("shops") + " (owner_uuid, shop_name, shop_type, location_world, " +
                     "location_x, location_y, location_z, chest_location_world, " +
-                    "chest_location_x, chest_location_y, chest_location_z, is_active) " +
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                    "chest_location_x, chest_location_y, chest_location_z, is_active, created_at, last_modified) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, " + now() + ", " + now() + ")";
             } else {
                 sql = "UPDATE " + t("shops") + " SET owner_uuid = ?, shop_name = ?, shop_type = ?, " +
                     "location_world = ?, location_x = ?, location_y = ?, location_z = ?, " +
                     "chest_location_world = ?, chest_location_x = ?, chest_location_y = ?, " +
-                    "chest_location_z = ?, is_active = ?, last_modified = CURRENT_TIMESTAMP " +
+                    "chest_location_z = ?, is_active = ?, last_modified = " + now() + " " +
                     "WHERE shop_id = ?";
             }
 
@@ -190,7 +195,7 @@ public class ShopRepositoryImpl implements IShopRepository {
         return CompletableFuture.supplyAsync(() -> {
             // One statement: owner and group change together or not at all (#2285)
             String sql = "UPDATE " + t("shops") + " SET owner_uuid = ?, group_id = ?, " +
-                "last_modified = CURRENT_TIMESTAMP WHERE shop_id = ? AND owner_uuid = ?";
+                "last_modified = " + now() + " WHERE shop_id = ? AND owner_uuid = ?";
 
             try (Connection conn = connectionProvider.getConnection();
                  PreparedStatement stmt = conn.prepareStatement(sql)) {
@@ -281,7 +286,7 @@ public class ShopRepositoryImpl implements IShopRepository {
         }
 
         return CompletableFuture.supplyAsync(() -> {
-            String sql = "UPDATE " + t("shops") + " SET is_active = FALSE, last_modified = CURRENT_TIMESTAMP WHERE shop_id = ?";
+            String sql = "UPDATE " + t("shops") + " SET is_active = FALSE, last_modified = " + now() + " WHERE shop_id = ?";
 
             try (Connection conn = connectionProvider.getConnection();
                  PreparedStatement stmt = conn.prepareStatement(sql)) {
@@ -799,7 +804,7 @@ public class ShopRepositoryImpl implements IShopRepository {
         String sql = "UPDATE " + t("shops") + " SET owner_uuid = ?, shop_name = ?, shop_type = ?, " +
             "location_world = ?, location_x = ?, location_y = ?, location_z = ?, " +
             "chest_location_world = ?, chest_location_x = ?, chest_location_y = ?, " +
-            "chest_location_z = ?, is_active = ?, last_modified = CURRENT_TIMESTAMP " +
+            "chest_location_z = ?, is_active = ?, last_modified = " + now() + " " +
             "WHERE shop_id = ?";
 
         try (PreparedStatement stmt = conn.prepareStatement(sql)) {

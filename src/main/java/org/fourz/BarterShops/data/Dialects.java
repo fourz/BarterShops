@@ -22,4 +22,19 @@ public final class Dialects {
     public static boolean isMySql(String type) {
         return type != null && (type.equalsIgnoreCase("mysql") || type.equalsIgnoreCase("mariadb"));
     }
+
+    /**
+     * SQL for "now, in UTC" (#2821). MySQL's CURRENT_TIMESTAMP is in the session zone (the RVNK
+     * database runs in US Eastern), while RVNKCore reads with serverTimezone=UTC, so a time written
+     * by the database read back 4-5 h early. UTC_TIMESTAMP() writes the UTC wall clock that the read
+     * expects. SQLite's CURRENT_TIMESTAMP is UTC already.
+     *
+     * <p>Known edge: the columns are TIMESTAMP in a US Eastern session, so a UTC wall time that falls in
+     * the hour Eastern skips at the March clock change does not exist there; for that one hour a year a
+     * write can be moved by an hour or rejected, depending on sql_mode. Trade times (set by the plugin)
+     * have the same edge. Accepted (#22 review).</p>
+     */
+    public static String nowUtc(String type) {
+        return isMySql(type) ? "UTC_TIMESTAMP()" : "CURRENT_TIMESTAMP";
+    }
 }
