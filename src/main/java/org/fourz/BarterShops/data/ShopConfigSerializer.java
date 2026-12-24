@@ -1,8 +1,16 @@
 package org.fourz.BarterShops.data;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 
 import java.nio.charset.StandardCharsets;
@@ -14,73 +22,76 @@ import java.util.*;
  */
 public class ShopConfigSerializer {
 
+    /** No HTML escaping: the b64 field keeps its '=' padding as written (older readers take it raw). */
+    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+
     /**
-     * Serialize an ItemStack to a JSON-like string representation.
-     * Preserves: type, amount, durability, enchantments, lore, custom name, NBT data.
+     * Serialize an ItemStack to JSON (#2819: valid JSON, built with Gson).
+     * {@code {"type","amount","b64","meta":{"displayName","lore","enchants":{"sharpness":3},"storedEnchants":{"mending":1}}}}.
+     * b64 is the full-fidelity copy that {@link #deserializeItemStack} prefers; the readable fields are for the WebUI.
+     * Rows written before 1.1.47 had {@code "enchants":{"sharpness:3"}} (not JSON); they still load.
      */
     public static String serializeItemStack(ItemStack item) {
         if (item == null || item.getType() == Material.AIR) {
             return null;
         }
-
-        StringBuilder sb = new StringBuilder();
-        sb.append("{");
-        sb.append("\"type\":\"").append(item.getType().name()).append("\",");
-        sb.append("\"amount\":").append(item.getAmount()).append(",");
-
-        // Full-fidelity copy (potion data, stored enchants, damage, PDC). The readable fields
-        // around it are kept for the WebUI; deserializeItemStack prefers this one (#2116).
-        String full = encodeFull(item);
-        if (full != null) {
-            sb.append("\"b64\":\"").append(full).append("\",");
-        }
-
+        String displayName = null;
+        List<String> lore = null;
+        Map<String, Integer> enchants = null;
+        Map<String, Integer> stored = null;
+        boolean hasMeta = false;
         if (item.hasItemMeta()) {
             ItemMeta meta = item.getItemMeta();
             if (meta != null) {
-                // Serialize as compound meta object
-                sb.append("\"meta\":{");
-
-                if (meta.hasDisplayName()) {
-                    sb.append("\"displayName\":\"").append(escapeJson(meta.getDisplayName())).append("\",");
+                hasMeta = true;
+                if (meta.hasDisplayName()) displayName = meta.getDisplayName();
+                if (meta.hasLore() && meta.getLore() != null) lore = meta.getLore();
+                if (meta.hasEnchants()) enchants = enchantKeys(meta.getEnchants());
+                // Books keep their enchantments apart; getEnchants() does not list them (#2819).
+                if (meta instanceof EnchantmentStorageMeta book && book.hasStoredEnchants()) {
+                    stored = enchantKeys(book.getStoredEnchants());
                 }
-
-                if (meta.hasLore() && meta.getLore() != null) {
-                    sb.append("\"lore\":[");
-                    List<String> lore = meta.getLore();
-                    for (int i = 0; i < lore.size(); i++) {
-                        sb.append("\"").append(escapeJson(lore.get(i))).append("\"");
-                        if (i < lore.size() - 1) sb.append(",");
-                    }
-                    sb.append("],");
-                }
-
-                if (meta.hasEnchants()) {
-                    sb.append("\"enchants\":{");
-                    var enchants = meta.getEnchants();
-                    var iter = enchants.entrySet().iterator();
-                    while (iter.hasNext()) {
-                        var entry = iter.next();
-                        sb.append("\"").append(entry.getKey().getKey().getKey()).append(":").append(entry.getValue()).append("\"");
-                        if (iter.hasNext()) sb.append(",");
-                    }
-                    sb.append("},");
-                }
-
-                // Remove trailing comma if present
-                if (sb.charAt(sb.length() - 1) == ',') {
-                    sb.setLength(sb.length() - 1);
-                }
-                sb.append("}");
             }
         }
+        return toJson(item.getType().name(), item.getAmount(), encodeFull(item), hasMeta, displayName, lore, enchants, stored);
+    }
 
-        // Remove trailing comma before closing brace
-        if (sb.length() > 1 && sb.charAt(sb.length() - 1) == ',') {
-            sb.setLength(sb.length() - 1);
+    /** "minecraft:sharpness" -> "sharpness", in the map's order. */
+    private static Map<String, Integer> enchantKeys(Map<Enchantment, Integer> map) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        if (map == null) return out;
+        for (Map.Entry<Enchantment, Integer> e : map.entrySet()) {
+            out.put(e.getKey().getKey().getKey(), e.getValue());
         }
-        sb.append("}");
-        return sb.toString();
+        return out;
+    }
+
+    /** The JSON form from plain values. Field order as before 1.1.47; empty meta is written as before. */
+    static String toJson(String type, int amount, String b64, boolean hasMeta, String displayName, List<String> lore,
+                         Map<String, Integer> enchants, Map<String, Integer> storedEnchants) {
+        JsonObject o = new JsonObject();
+        o.addProperty("type", type);
+        o.addProperty("amount", amount);
+        if (b64 != null) o.addProperty("b64", b64);
+        if (hasMeta) {
+            JsonObject meta = new JsonObject();
+            if (displayName != null) meta.addProperty("displayName", displayName);
+            if (lore != null) {
+                JsonArray arr = new JsonArray();
+                for (String line : lore) arr.add(line);
+                meta.add("lore", arr);
+            }
+            if (enchants != null && !enchants.isEmpty()) meta.add("enchants", intMap(enchants));
+            if (storedEnchants != null && !storedEnchants.isEmpty()) meta.add("storedEnchants", intMap(storedEnchants));
+            o.add("meta", meta);
+        }
+        return GSON.toJson(o);
+    }
+
+    private static JsonObject intMap(Map<String, Integer> map) {
+        JsonObject o = new JsonObject();
+        map.forEach(o::addProperty);
+        return o;
     }
 
     /**
@@ -92,8 +103,21 @@ public class ShopConfigSerializer {
             return null;
         }
 
+        // Valid JSON (1.1.47+, and old rows without enchantments): read it as JSON, so escaped quotes
+        // in names and lore come back right. Old rows with "enchants":{"sharpness:3"} are not JSON and
+        // take the text path below.
         try {
-            // Simple parsing without JSON library (to avoid dependencies)
+            JsonElement parsed = JsonParser.parseString(json);
+            if (parsed.isJsonObject()) {
+                ItemStack fromJson = fromJsonObject(parsed.getAsJsonObject());
+                if (fromJson != null) return fromJson;
+            }
+        } catch (RuntimeException notJson) {
+            // fall through to the legacy text reader
+        }
+
+        try {
+            // Legacy text reader (rows written before 1.1.47)
             // Extract type
             String typeStr = extractJsonString(json, "\"type\":\"", "\"");
             if (typeStr == null || typeStr.isEmpty()) {
@@ -144,6 +168,42 @@ public class ShopConfigSerializer {
         }
     }
 
+    /** A parsed JSON item: b64 first, as the text reader does; else type, amount, name and lore. */
+    private static ItemStack fromJsonObject(JsonObject o) {
+        if (!o.has("type") || !o.get("type").isJsonPrimitive()) return null;
+        Material type;
+        try {
+            type = Material.valueOf(o.get("type").getAsString());
+        } catch (IllegalArgumentException unknown) {
+            return null;
+        }
+        int amount = o.has("amount") && o.get("amount").isJsonPrimitive() ? o.get("amount").getAsInt() : 0;
+        if (o.has("b64") && o.get("b64").isJsonPrimitive()) {
+            ItemStack restored = decodeFull(o.get("b64").getAsString());
+            if (restored != null && restored.getType() == type) {
+                restored.setAmount(Math.max(1, amount));
+                return restored;
+            }
+        }
+        ItemStack item = new ItemStack(type, Math.max(1, amount));
+        if (o.has("meta") && o.get("meta").isJsonObject()) {
+            JsonObject m = o.getAsJsonObject("meta");
+            ItemMeta meta = item.getItemMeta();
+            if (meta != null) {
+                if (m.has("displayName") && m.get("displayName").isJsonPrimitive()) {
+                    meta.setDisplayName(m.get("displayName").getAsString());
+                }
+                if (m.has("lore") && m.get("lore").isJsonArray()) {
+                    List<String> lore = new ArrayList<>();
+                    for (JsonElement line : m.getAsJsonArray("lore")) lore.add(line.getAsString());
+                    if (!lore.isEmpty()) meta.setLore(lore);
+                }
+                item.setItemMeta(meta);
+            }
+        }
+        return item;
+    }
+
     /**
      * Serialize a list of ItemStacks to JSON array string.
      */
@@ -152,17 +212,13 @@ public class ShopConfigSerializer {
             return "[]";
         }
 
-        StringBuilder sb = new StringBuilder("[");
-        for (int i = 0; i < items.size(); i++) {
-            ItemStack item = items.get(i);
+        // Joined, so a null or air item at the end leaves no trailing comma (#2819).
+        StringJoiner sj = new StringJoiner(",", "[", "]");
+        for (ItemStack item : items) {
             String serialized = serializeItemStack(item);
-            if (serialized != null) {
-                sb.append(serialized);
-                if (i < items.size() - 1) sb.append(",");
-            }
+            if (serialized != null) sj.add(serialized);
         }
-        sb.append("]");
-        return sb.toString();
+        return sj.toString();
     }
 
     /**
@@ -174,8 +230,23 @@ public class ShopConfigSerializer {
             return items;
         }
 
+        // Valid JSON array: one element per item; a '{' inside a name cannot split an item (#2819).
         try {
-            // Simple array parsing - split by objects
+            JsonElement parsed = JsonParser.parseString(json);
+            if (parsed.isJsonArray()) {
+                for (JsonElement el : parsed.getAsJsonArray()) {
+                    if (!el.isJsonObject()) continue;
+                    ItemStack item = deserializeItemStack(GSON.toJson(el));
+                    if (item != null) items.add(item);
+                }
+                return items;
+            }
+        } catch (RuntimeException notJson) {
+            items.clear();   // legacy rows: brace splitting below
+        }
+
+        try {
+            // Legacy array parsing (rows written before 1.1.47) - split by objects
             int depth = 0;
             int start = -1;
 
