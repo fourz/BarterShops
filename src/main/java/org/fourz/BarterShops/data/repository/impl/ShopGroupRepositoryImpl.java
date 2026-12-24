@@ -26,6 +26,11 @@ public class ShopGroupRepositoryImpl implements IShopGroupRepository {
     private final LogManager logger;
     private final ExecutorService executor;
 
+    /** "Now" in UTC for this pool's dialect (#2821). */
+    private String now() {
+        return org.fourz.BarterShops.data.Dialects.nowUtc(connectionProvider.getDatabaseType());
+    }
+
     private String t(String baseName) {
         return connectionProvider.table(baseName);
     }
@@ -58,11 +63,11 @@ public class ShopGroupRepositoryImpl implements IShopGroupRepository {
             boolean isInsert = group.groupId() <= 0;
 
             if (isInsert) {
-                sql = "INSERT INTO " + t("shop_groups") + " (group_name, owner_uuid, world, is_active) " +
-                    "VALUES (?, ?, ?, ?)";
+                sql = "INSERT INTO " + t("shop_groups") + " (group_name, owner_uuid, world, is_active, created_at, last_modified) " +
+                    "VALUES (?, ?, ?, ?, " + now() + ", " + now() + ")";
             } else {
                 sql = "UPDATE " + t("shop_groups") + " SET group_name = ?, owner_uuid = ?, world = ?, " +
-                    "is_active = ?, last_modified = CURRENT_TIMESTAMP WHERE group_id = ?";
+                    "is_active = ?, last_modified = " + now() + " WHERE group_id = ?";
             }
 
             try (Connection conn = connectionProvider.getConnection();
@@ -300,7 +305,7 @@ public class ShopGroupRepositoryImpl implements IShopGroupRepository {
 
         return CompletableFuture.supplyAsync(() -> {
             String sql = "UPDATE " + t("shop_groups") +
-                " SET group_name = ?, last_modified = CURRENT_TIMESTAMP WHERE group_id = ?";
+                " SET group_name = ?, last_modified = " + now() + " WHERE group_id = ?";
 
             try (Connection conn = connectionProvider.getConnection();
                  PreparedStatement stmt = conn.prepareStatement(sql)) {
@@ -329,7 +334,7 @@ public class ShopGroupRepositoryImpl implements IShopGroupRepository {
             try (Connection conn = connectionProvider.getConnection()) {
                 // Soft delete the group
                 String sql = "UPDATE " + t("shop_groups") +
-                    " SET is_active = 0, last_modified = CURRENT_TIMESTAMP WHERE group_id = ?";
+                    " SET is_active = 0, last_modified = " + now() + " WHERE group_id = ?";
                 try (PreparedStatement stmt = conn.prepareStatement(sql)) {
                     stmt.setInt(1, groupId);
                     stmt.executeUpdate();
@@ -337,7 +342,7 @@ public class ShopGroupRepositoryImpl implements IShopGroupRepository {
 
                 // Unassign all shops from this group
                 String unassignSql = "UPDATE " + t("shops") +
-                    " SET group_id = NULL WHERE group_id = ?";
+                    " SET group_id = NULL, last_modified = " + now() + " WHERE group_id = ?";
                 try (PreparedStatement stmt = conn.prepareStatement(unassignSql)) {
                     stmt.setInt(1, groupId);
                     stmt.executeUpdate();
@@ -367,10 +372,10 @@ public class ShopGroupRepositoryImpl implements IShopGroupRepository {
         return CompletableFuture.supplyAsync(() -> {
             String sql = isMysql()
                 ? "INSERT INTO " + t("shop_group_members") +
-                    " (group_id, member_uuid, role, added_at) VALUES (?, ?, 'CO_OWNER', CURRENT_TIMESTAMP) " +
+                    " (group_id, member_uuid, role, added_at) VALUES (?, ?, 'CO_OWNER', " + now() + ") " +
                     "ON DUPLICATE KEY UPDATE role = 'CO_OWNER'"
                 : "INSERT OR REPLACE INTO " + t("shop_group_members") +
-                    " (group_id, member_uuid, role, added_at) VALUES (?, ?, 'CO_OWNER', CURRENT_TIMESTAMP)";
+                    " (group_id, member_uuid, role, added_at) VALUES (?, ?, 'CO_OWNER', " + now() + ")";
 
             try (Connection conn = connectionProvider.getConnection();
                  PreparedStatement stmt = conn.prepareStatement(sql)) {
@@ -445,7 +450,8 @@ public class ShopGroupRepositoryImpl implements IShopGroupRepository {
         }
 
         return CompletableFuture.supplyAsync(() -> {
-            String sql = "UPDATE " + t("shops") + " SET group_id = ? WHERE shop_id = ?";
+            // last_modified set here: MySQL's ON UPDATE CURRENT_TIMESTAMP would write Eastern time (#2821)
+            String sql = "UPDATE " + t("shops") + " SET group_id = ?, last_modified = " + now() + " WHERE shop_id = ?";
 
             try (Connection conn = connectionProvider.getConnection();
                  PreparedStatement stmt = conn.prepareStatement(sql)) {
@@ -471,7 +477,7 @@ public class ShopGroupRepositoryImpl implements IShopGroupRepository {
         }
 
         return CompletableFuture.supplyAsync(() -> {
-            String sql = "UPDATE " + t("shops") + " SET group_id = NULL WHERE shop_id = ?";
+            String sql = "UPDATE " + t("shops") + " SET group_id = NULL, last_modified = " + now() + " WHERE shop_id = ?";
 
             try (Connection conn = connectionProvider.getConnection();
                  PreparedStatement stmt = conn.prepareStatement(sql)) {

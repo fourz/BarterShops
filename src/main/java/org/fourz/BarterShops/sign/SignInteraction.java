@@ -17,6 +17,7 @@ import org.fourz.BarterShops.preferences.ShopPreferenceManager;
 import org.fourz.BarterShops.shop.ShopMode;
 import org.fourz.BarterShops.sign.SignType;
 import org.fourz.BarterShops.trade.TradeEngine;
+import org.fourz.BarterShops.trade.TradeFailureText;
 import org.fourz.BarterShops.trade.TradeSession;
 import org.fourz.BarterShops.trade.TradeConfirmationGUI;
 import org.fourz.rvnkcore.util.log.LogManager;
@@ -414,8 +415,18 @@ public class SignInteraction {
 
             recordPurchaseTime(player.getUniqueId(), barterSign);
             processTrade(player, sign, barterSign);
+        } else if (shopType == SignType.BUY) {
+            // BUY (#2820): the shop buys its offering item, so the customer holds that item, not the price
+            ItemStack wanted = barterSign.getItemOffering();
+            if (wanted == null || wanted.getType() != itemInHand.getType()) {
+                showTemporaryStatus(sign, barterSign, "\u00A7cHold the item", "\u00A7cto sell");
+                return;
+            }
+
+            recordPurchaseTime(player.getUniqueId(), barterSign);
+            processTrade(player, sign, barterSign);
         } else {
-            // BUY/SELL: Validate held item matches price item
+            // SELL: Validate held item matches price item
             ItemStack priceItem = barterSign.getPriceItem();
             if (priceItem == null || priceItem.getType() != itemInHand.getType()) {
                 showTemporaryStatus(sign, barterSign, "\u00A7cHold payment", "\u00A7citem");
@@ -709,6 +720,10 @@ public class SignInteraction {
                 showTemporaryStatus(sign, barterSign, "\u00A7cNot", "\u00A7cconfigured");
                 return;
             }
+            if (shopType == SignType.BUY) {
+                processBuyTrade(player, sign, barterSign, offering, paymentItem, paymentAmount);
+                return;
+            }
         }
 
         // Get shop container for stock verification (wrapper-aware)
@@ -777,6 +792,13 @@ public class SignInteraction {
      */
     private void processNonStackableTrade(Player player, Sign sign, BarterSign barterSign, TradeEngine tradeEngine) {
         logger.debug("Processing non-stackable trade for " + player.getName());
+
+        if (barterSign.getType() == SignType.BUY) {
+            // A "We Buy" shop buys one set item; a non-stackable shop has none (#2820)
+            showTemporaryStatus(sign, barterSign, "\u00A7cWe Buy needs", "\u00A7ca set item");
+            player.sendMessage(ChatColor.RED + "This shop buys a set item, but it is not set up as a stackable shop. Ask the owner to set the item.");
+            return;
+        }
 
         ItemStack paymentItem;
         int paymentAmount;
@@ -943,9 +965,7 @@ public class SignInteraction {
                                 // The GUI closes before the trade runs, so a failure is otherwise
                                 // silent (e.g. shop chest full of payments). Success stays quiet.
                                 logger.debug("Trade failed: " + result.message());
-                                if (player.isOnline()) {
-                                    player.sendMessage(ChatColor.RED + "✗ Trade failed: " + result.message());
-                                }
+                                reportFailure(player, sign, barterSign, result.message());
                             }
                         });
                     });
@@ -973,6 +993,17 @@ public class SignInteraction {
      */
     private void executeDirectPurchase(Player player, Sign sign, BarterSign barterSign,
                                       ItemStack offering, ItemStack payment, int paymentAmount) {
+        executeDirectPurchase(player, sign, barterSign, offering, payment, paymentAmount, "Purchased", offering.getAmount());
+    }
+
+    /**
+     * The shop gives {@code offering} from its chest and takes {@code payment} from the customer.
+     * For a "We Buy" shop the roles are swapped by the caller: the shop gives the price item and takes
+     * the item it buys (#2820). {@code successWord} and {@code successAmount} are what the sign shows.
+     */
+    private void executeDirectPurchase(Player player, Sign sign, BarterSign barterSign,
+                                      ItemStack offering, ItemStack payment, int paymentAmount,
+                                      String successWord, int successAmount) {
         logger.debug("Executing direct purchase for " + player.getName());
 
         TradeEngine tradeEngine = plugin.getTradeEngine();
@@ -1004,11 +1035,10 @@ public class SignInteraction {
             plugin.getServer().getScheduler().runTask(plugin, () -> {
                 if (result.success()) {
                     // Brief success feedback (no spam)
-                    showTemporaryStatus(sign, barterSign, "\u00A7aPurchased", "\u00A7a" + offering.getAmount() + "x");
+                    showTemporaryStatus(sign, barterSign, "\u00A7a" + successWord, "\u00A7a" + successAmount + "x");
                     logger.debug("Direct purchase completed: " + result.transactionId());
                 } else {
-                    // Show error
-                    showTemporaryStatus(sign, barterSign, "\u00A7cFailed", "\u00A7c" + result.message());
+                    reportFailure(player, sign, barterSign, result.message());
                     logger.debug("Direct purchase failed: " + result.message());
                 }
             });
@@ -1019,6 +1049,77 @@ public class SignInteraction {
             });
             return null;
         });
+    }
+
+    /**
+     * A failed trade (#2822): two short lines on the sign, the full reason in the customer's chat, and
+     * a note to the owner when the shop chest has no room for the payment.
+     */
+    private void reportFailure(Player player, Sign sign, BarterSign barterSign, String message) {
+        String[] lines = TradeFailureText.signLines(message);
+        showTemporaryStatus(sign, barterSign, "\u00A7c" + lines[0], "\u00A7c" + lines[1]);
+        if (player.isOnline()) {
+            player.sendMessage(ChatColor.RED + "\u2717 " + TradeFailureText.chatLine(message));
+        }
+        if (TradeFailureText.reason(message) == TradeFailureText.Reason.SHOP_FULL && barterSign.getOwner() != null) {
+            Player owner = plugin.getServer().getPlayer(barterSign.getOwner());
+            if (owner != null && owner.isOnline() && !owner.equals(player)) {
+                org.bukkit.Location at = barterSign.getSignLocation();
+                owner.sendMessage(ChatColor.YELLOW + "Your shop" + (at != null && at.getWorld() != null
+                        ? " at " + at.getWorld().getName() + " " + at.getBlockX() + ", " + at.getBlockY() + ", " + at.getBlockZ()
+                        : "") + " is full: a customer could not pay. Make room in its chest.");
+            }
+        }
+    }
+
+    /**
+     * A "We Buy" shop (#2820): the customer hands over the shop's item and the shop pays the price from
+     * its chest. Before, BUY traded exactly like SELL (the customer paid and got the item).
+     */
+    private void processBuyTrade(Player player, Sign sign, BarterSign barterSign,
+                                 ItemStack wanted, ItemStack priceItem, int priceAmount) {
+        Inventory chest = null;
+        if (barterSign.getShopContainerWrapper() != null) {
+            chest = barterSign.getShopContainerWrapper().getInventory();
+        } else {
+            Container shopContainer = barterSign.getShopContainer();
+            if (shopContainer == null) shopContainer = barterSign.getContainer();
+            if (shopContainer != null) chest = shopContainer.getInventory();
+        }
+        if (chest == null) {
+            showTemporaryStatus(sign, barterSign, "\u00A7cNo container", "\u00A7cfound");
+            return;
+        }
+
+        // The shop must be able to pay: the price item in its chest.
+        int funds = 0;
+        for (ItemStack item : chest.getContents()) {
+            if (item != null && item.isSimilar(priceItem)) funds += item.getAmount();
+        }
+        if (funds < priceAmount) {
+            showTemporaryStatus(sign, barterSign, "\u00A7cShop cannot", "\u00A7cpay now");
+            player.sendMessage(ChatColor.RED + "\u2717 This shop cannot pay right now: its chest has less than "
+                    + priceAmount + "x " + formatItemName(priceItem) + ". Nothing was taken.");
+            return;
+        }
+
+        // The customer must have the item the shop buys.
+        int have = 0;
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (item != null && item.isSimilar(wanted)) have += item.getAmount();
+        }
+        if (have < wanted.getAmount()) {
+            showTemporaryStatus(sign, barterSign, "\u00A7eNeed: " + wanted.getAmount(), "\u00A7e" + formatItemName(wanted));
+            return;
+        }
+
+        // Swapped roles: the chest gives the price, the customer gives the item. The engine checks
+        // stock and room on both sides and rolls back on failure.
+        ItemStack pay = priceItem.clone();
+        pay.setAmount(priceAmount);
+        ItemStack take = wanted.clone();
+        take.setAmount(1);
+        executeDirectPurchase(player, sign, barterSign, pay, take, wanted.getAmount(), "Sold", wanted.getAmount());
     }
 
     // ========== Temporary Status Display ==========
