@@ -1055,15 +1055,27 @@ public class SignInteraction {
      * A failed trade (#2822): two short lines on the sign, the full reason in the customer's chat, and
      * a note to the owner when the shop chest has no room for the payment.
      */
+    /** Last full-chest note per shop sign, so the owner gets at most one every few minutes (#22 review). */
+    private final Map<String, Long> lastFullNotice = new ConcurrentHashMap<>();
+    private static final long FULL_NOTICE_GAP_MS = 5 * 60_000L;
+
     private void reportFailure(Player player, Sign sign, BarterSign barterSign, String message) {
         String[] lines = TradeFailureText.signLines(message);
         showTemporaryStatus(sign, barterSign, "\u00A7c" + lines[0], "\u00A7c" + lines[1]);
         if (player.isOnline()) {
-            player.sendMessage(ChatColor.RED + "\u2717 " + TradeFailureText.chatLine(message));
+            player.sendMessage(ChatColor.RED + "\u2717 " + TradeFailureText.chatLine(message, barterSign.getType() == SignType.BUY));
         }
         if (TradeFailureText.reason(message) == TradeFailureText.Reason.SHOP_FULL && barterSign.getOwner() != null) {
             Player owner = plugin.getServer().getPlayer(barterSign.getOwner());
-            if (owner != null && owner.isOnline() && !owner.equals(player)) {
+            org.bukkit.Location loc = barterSign.getSignLocation();
+            String key = loc != null && loc.getWorld() != null
+                    ? loc.getWorld().getName() + ":" + loc.getBlockX() + ":" + loc.getBlockY() + ":" + loc.getBlockZ()
+                    : String.valueOf(barterSign.getOwner());
+            long now = System.currentTimeMillis();
+            Long last = lastFullNotice.get(key);
+            boolean due = last == null || now - last >= FULL_NOTICE_GAP_MS;
+            if (owner != null && owner.isOnline() && !owner.equals(player) && due) {
+                lastFullNotice.put(key, now);
                 org.bukkit.Location at = barterSign.getSignLocation();
                 owner.sendMessage(ChatColor.YELLOW + "Your shop" + (at != null && at.getWorld() != null
                         ? " at " + at.getWorld().getName() + " " + at.getBlockX() + ", " + at.getBlockY() + ", " + at.getBlockZ()

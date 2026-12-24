@@ -20,6 +20,12 @@ class TradeFailureTextTest {
     }
 
     @Test
+    void weBuyFullChestNamesTheItemBeingSold() {
+        assertTrue(TradeFailureText.chatLine(FULL, true).contains("the item you are selling"));
+        assertTrue(TradeFailureText.chatLine(FULL, false).contains("cannot take your payment"));
+    }
+
+    @Test
     void everySignLineFitsTheSign() {
         String[] messages = {FULL, "Trade failed and rolled back: Shop out of stock", "Trade failed and rolled back: Insufficient payment",
                 "Trade failed and rolled back: Failed to take payment from buyer", "Cannot trade with own shop",

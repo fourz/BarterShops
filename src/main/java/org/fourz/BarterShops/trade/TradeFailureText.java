@@ -38,6 +38,17 @@ public final class TradeFailureText {
 
     /** The full reason for the customer's chat, without the engine's "Trade failed and rolled back:" prefix. */
     public static String chatLine(String message) {
+        return chatLine(message, false);
+    }
+
+    /**
+     * As {@link #chatLine(String)}; {@code weBuy} for a "We Buy" shop, where the chest takes the item the
+     * customer sells, not a payment (#22 review).
+     */
+    public static String chatLine(String message, boolean weBuy) {
+        if (weBuy && reason(message) == Reason.SHOP_FULL) {
+            return "Trade failed: this shop's chest is full, so it cannot take the item you are selling. Nothing was taken.";
+        }
         String detail = message == null ? "" : message.replaceFirst("(?i)^trade failed( and rolled back)?:\\s*", "").trim();
         return switch (reason(message)) {
             case SHOP_FULL -> "Trade failed: this shop's chest is full, so it cannot take your payment. Nothing was taken.";

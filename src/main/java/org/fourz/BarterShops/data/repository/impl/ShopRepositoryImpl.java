@@ -25,12 +25,12 @@ public class ShopRepositoryImpl implements IShopRepository {
     private final LogManager logger;
     private final ExecutorService executor;
 
-    // Table name helper
     /** "Now" in UTC for this pool's dialect (#2821). */
     private String now() {
         return org.fourz.BarterShops.data.Dialects.nowUtc(connectionProvider.getDatabaseType());
     }
 
+    // Table name helper
     private String t(String baseName) {
         return connectionProvider.table(baseName);
     }
