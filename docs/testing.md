@@ -1,5 +1,7 @@
 # BarterShops Comprehensive Integration Test Suite
 
+> Unit tests only. For the in-game checks of a release, see the [QA runbook](qa-runbook.md).
+
 **Created**: February 1, 2026
 **Status**: Complete
 **Test Coverage**: 6 test files covering 5 major features
