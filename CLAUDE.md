@@ -296,6 +296,7 @@ Use consistent message prefixes in command handlers:
 - [README.md](README.md) - Features, usage, configuration
 - [User Guide](docs/user-guide.md) - Complete player guide
 - [Admin Guide](docs/admin-guide.md) - Installation, configuration, permissions
+- [QA Runbook](docs/qa-runbook.md) - Hand test, bot test on Dev, checks after a deploy
 - [Developer Guide](docs/developer-guide.md) - API usage, integration
 - [API Reference](docs/api-reference.md) - REST API endpoints
 - **sql-memory** — status and history: `python scripts/sql-memory/recall.py --bank ravenkraftdev --entity BarterShops`
