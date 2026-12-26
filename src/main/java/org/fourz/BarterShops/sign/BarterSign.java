@@ -42,6 +42,8 @@ public class BarterSign implements ISignData {
     private ItemStack priceItem;     // The payment item required
     private int priceAmount;         // Quantity of payment required
     private boolean isStackable = true;  // Whether this shop is stackable or unstackable
+    // Non-stacking shops only (#2845): EXACT or BIN; null = not chosen = BIN (the original spec)
+    private org.fourz.BarterShops.shop.NonStackMode nonStackMode = null;
     private boolean typeDetected = false;  // Whether shop type has been auto-detected (locked)
     private boolean isAdmin = false;  // Admin shops have infinite inventory, no chest needed
     // lockedItemType removed - multi-type validation via getAllowedChestTypes() replaces single-type locking
@@ -111,6 +113,16 @@ public class BarterSign implements ISignData {
     public int getPriceAmount() { return priceAmount; }
     public boolean isStackable() { return isStackable; }
     public void setStackable(boolean stackable) { this.isStackable = stackable; }
+
+    /** The stored mode, or null when never chosen (#2845). */
+    public org.fourz.BarterShops.shop.NonStackMode getStoredNonStackMode() { return nonStackMode; }
+    public void setNonStackMode(org.fourz.BarterShops.shop.NonStackMode mode) { this.nonStackMode = mode; }
+    /** A non-stacking shop that sells only exact copies of its configured item. */
+    public boolean isExactShop() {
+        return !isStackable && nonStackMode == org.fourz.BarterShops.shop.NonStackMode.EXACT && itemOffering != null;
+    }
+    /** A non-stacking shop that sells any item from the chest, picked by the customer. */
+    public boolean isBinShop() { return !isStackable && !isExactShop(); }
     public boolean isAdmin() { return isAdmin; }
     public void setAdmin(boolean admin) { this.isAdmin = admin; }
 
@@ -288,11 +300,17 @@ public class BarterSign implements ISignData {
                     new org.fourz.BarterShops.container.validation.MultiTypeItemRule(allowedTypes)
                 );
             }
-        } else if (!isStackable()) {
-            shopContainerWrapper.addValidationRule(
-                new org.fourz.BarterShops.container.validation.UnstackableItemOnlyRule()
-            );
+        } else {
+            shopContainerWrapper.addValidationRule(nonStackRule());
         }
+    }
+
+    /** The chest rule for a non-stacking shop: exact copies only (EXACT) or any single piece (BIN). */
+    public org.fourz.BarterShops.container.validation.ValidationRule nonStackRule() {
+        if (isExactShop()) {
+            return new org.fourz.BarterShops.container.validation.ExactItemRule(itemOffering);
+        }
+        return new org.fourz.BarterShops.container.validation.UnstackableItemOnlyRule();
     }
 
     /**
@@ -317,7 +335,8 @@ public class BarterSign implements ISignData {
      * Stackable items have maxStackSize > 1
      */
     public static boolean isItemStackable(ItemStack item) {
-        return item != null && item.getMaxStackSize() > 1;
+        // #2845: a custom model, name or lore makes an item a single piece for shops (hats)
+        return org.fourz.BarterShops.shop.ShopItemRules.isShopStackable(item);
     }
 
     /**

@@ -784,10 +784,12 @@ public class SignManager implements Listener {
             newSign.setShopId(shopId);
 
             // Copy configuration from old sign
-            newSign.setStackable(oldSign.isStackable());
             if (oldSign.getItemOffering() != null) {
                 newSign.configureStackableShop(oldSign.getItemOffering(), oldSign.getItemOffering().getAmount());
             }
+            // After the offer: configureStackableShop sets the flag from the item, and the item rule
+            // changed in #2845; the shop keeps the flag it had.
+            newSign.setStackable(oldSign.isStackable());
             if (oldSign.getPriceItem() != null) {
                 newSign.configurePrice(oldSign.getPriceItem(), oldSign.getPriceAmount());
             }
@@ -795,6 +797,7 @@ public class SignManager implements Listener {
                 newSign.addPaymentOption(payment, payment.getAmount());
             }
             newSign.setTypeDetected(oldSign.isTypeDetected());
+            newSign.setNonStackMode(oldSign.getStoredNonStackMode());
             // Admin flag and group were dropped here, so a reload demoted admin shops and
             // lost co-owner access. Group comes from the fresh row: a transfer clears it (#2118).
             newSign.setAdmin(oldSign.isAdmin());
@@ -858,8 +861,10 @@ public class SignManager implements Listener {
                     shopContainer = ShopContainerFactory.createContainer(container, shopUuid);
                 }
             } else {
-                // Unstackable only: create unstackable container
+                // Non-stacking: exact copies only (EXACT) or any single piece (BIN) (#2845)
                 shopContainer = ShopContainerFactory.createUnstackableOnly(container, shopUuid);
+                shopContainer.clearValidationRules();
+                shopContainer.addValidationRule(barterSign.nonStackRule());
             }
         } else {
             // No type detected or no special rules: create base container

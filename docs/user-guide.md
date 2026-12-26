@@ -120,10 +120,10 @@ After setup, your shop type is **locked in** and cannot be changed without delet
   - Only the locked item type allowed in chest
   - Perfect for bulk trading
 
-- **Non-Stackable Shop**: Trading unique/enchanted items
-  - Example: "Trade enchanted swords for 5 diamonds each"
-  - Any unstackable items allowed (mixed types)
-  - Perfect for selling enchanted gear or rare items
+- **Non-Stackable Shop**: Trading single pieces (tools, gear, hats, named or lore items), as
+  - **Exact**: one specific item ("Raven Blade for 5 diamonds"), or
+  - **Bin**: any item in the chest at one price; the customer picks it from a menu.
+  See [Inventory Types](#inventory-types).
 
 ---
 
@@ -131,12 +131,25 @@ After setup, your shop type is **locked in** and cannot be changed without delet
 
 ### Inventory Types
 
-After placing an item in your chest, the shop automatically detects its type:
+A shop's inventory type is set by the first item: the first `[Setup]` click, or the first item put
+in the chest. It is then locked until the shop is deleted. There are three (#2845, 1.1.51):
 
-| Type | What It Means | Example | What's Allowed | Validation |
-|------|--------------|---------|----------------|----|
-| **Stackable** | Bulk trading | 64 dirt for 10 emeralds | Only that exact item type | Different item types rejected |
-| **Non-Stackable** | Unique items | Enchanted swords | Any unstackable items (mixed OK) | Stackable items rejected |
+| Type | Sells | Chest accepts | Sign |
+|------|-------|---------------|------|
+| **Stackable** | the offer, in bulk ("16x Oak Log for 3 Diamond") | that item type and the payment | item + price |
+| **Exact** (non-stacking) | one specific item: same name, enchantments, damage and contents | **only exact copies** of that item | item name + price; "Out of stock" when no copy is left |
+| **Bin** (non-stacking) | **any** item in the chest, at one price ("any sword for 5 diamonds") | any non-stacking item | "Any item" + price |
+
+**Which items are non-stacking:** an item whose max stack is 1 (tools, armor, swords), **or** one with
+a custom model, a custom name or lore. A hat (a carved pumpkin with a model, a name and lore) is
+therefore sold one at a time and keeps all its data. The item itself is not changed.
+
+**Exact or Bin:** the first `[Setup]` click with a non-stacking item makes an **Exact** shop for that
+item. Click again with the same item to switch to **Bin**; click once more to switch back. Chat says
+which mode is on. A non-stacking shop made before 1.1.51 is a **Bin**.
+
+**Buying from a Bin:** left-click the sign with the payment. A chest menu shows every item in stock;
+click the one you want, then confirm. All items cost the same.
 
 ### Sign Modes (State Machine)
 
@@ -149,7 +162,7 @@ Signs cycle through modes for different purposes. Right-click to advance mode.
 | **BOARD** | [Barter Shop] Shows trade | Shop is active - customers trade here |
 | **DELETE** | [DELETE?] L-Click to confirm | Confirm shop removal (2-step safety) |
 
-**Mode Cycling**: SETUP → TYPE → BOARD → DELETE → SETUP (press right-click to advance)
+**Mode Cycling** (code: `ShopMode.getNextMode`): BOARD → SETUP → TYPE → DELETE → BOARD. Right-click advances; any screen but the board goes back to the board after 10 seconds.
 
 ### Inventory Type Lock Mechanism
 

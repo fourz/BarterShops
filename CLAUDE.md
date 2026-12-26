@@ -9,6 +9,13 @@
 
 **BarterShops** is a player-to-player trading plugin for Bukkit/Spigot/Paper servers. It provides sign-based shop creation, chest-backed inventory management, and secure barter-style trading (item-for-item exchanges). The plugin uses modern Bukkit API patterns, supports database persistence (SQLite/MySQL), and integrates with RVNKCore's ServiceRegistry for cross-plugin access.
 
+## Read first: what the plugin is meant to do
+
+Before you test, file or "fix" shop behaviour, read the spec: [`docs/user-guide.md` → Inventory Types](docs/user-guide.md#inventory-types)
+(Stackable / Exact / Bin, and which items count as non-stacking) and [`docs/SIGN_UI_UX.md`](docs/SIGN_UI_UX.md).
+A non-stacking **Bin** selling a different item than the setup item is by design, not a bug (#2844, #2845).
+The QA steps are in [`docs/qa-runbook.md`](docs/qa-runbook.md).
+
 ## Build Commands
 
 ```bash

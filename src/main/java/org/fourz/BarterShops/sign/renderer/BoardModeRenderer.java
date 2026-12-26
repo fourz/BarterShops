@@ -69,7 +69,10 @@ public class BoardModeRenderer implements ISignModeRenderer {
 
         int offeringStartLine = isSinglePaymentBarter ? 0 : 1;
         boolean offeringWrapped = false;
-        if (offering != null) {
+        if (offering != null && barterSign.isBinShop()) {
+            // A bin sells any item from the chest; naming the setup item would mislead (#2845)
+            side.setLine(offeringStartLine, "Any item");
+        } else if (offering != null) {
             offeringWrapped = SignRenderUtil.displayOfferingWithWrapping(side, offering, offeringStartLine);
         }
 
@@ -185,7 +188,10 @@ public class BoardModeRenderer implements ISignModeRenderer {
 
         int offeringStartLine = isSinglePaymentBarter ? 0 : 1;
         boolean offeringWrapped = false;
-        if (offering != null) {
+        if (offering != null && barterSign.isBinShop()) {
+            // A bin sells any item from the chest; naming the setup item would mislead (#2845)
+            side.setLine(offeringStartLine, "Any item");
+        } else if (offering != null) {
             offeringWrapped = SignRenderUtil.displayOfferingWithWrapping(side, offering, offeringStartLine);
         }
 

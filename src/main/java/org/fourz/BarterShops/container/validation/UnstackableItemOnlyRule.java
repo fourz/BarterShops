@@ -21,8 +21,9 @@ public class UnstackableItemOnlyRule implements ValidationRule {
             return ValidationResult.success(); // Empty slot is valid
         }
 
-        // Check if item is stackable (maxStackSize > 1)
-        if (item.getMaxStackSize() > 1) {
+        // Shops treat an item as a single piece when it cannot stack or carries a model, name or
+        // lore (#2845, ShopItemRules)
+        if (!org.fourz.BarterShops.shop.ShopItemRules.isShopUnique(item)) {
             return ValidationResult.failure(
                 "This shop only accepts unstackable items (enchanted, tools, armor)",
                 item
@@ -46,13 +47,13 @@ public class UnstackableItemOnlyRule implements ValidationRule {
      * Checks if an item is unstackable (max stack size = 1).
      */
     public static boolean isUnstackable(ItemStack item) {
-        return item != null && item.getType() != Material.AIR && item.getMaxStackSize() == 1;
+        return org.fourz.BarterShops.shop.ShopItemRules.isShopUnique(item);
     }
 
     /**
      * Checks if an item is stackable (max stack size > 1).
      */
     public static boolean isStackable(ItemStack item) {
-        return item != null && item.getType() != Material.AIR && item.getMaxStackSize() > 1;
+        return org.fourz.BarterShops.shop.ShopItemRules.isShopStackable(item);
     }
 }

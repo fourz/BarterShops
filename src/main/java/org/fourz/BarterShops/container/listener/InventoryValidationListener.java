@@ -197,6 +197,8 @@ public class InventoryValidationListener implements Listener {
             }
         } else {
             newContainer = ShopContainerFactory.createUnstackableOnly(container, shopUuid);
+            newContainer.clearValidationRules();
+            newContainer.addValidationRule(barterSign.nonStackRule());
         }
 
         // Set bidirectional reference

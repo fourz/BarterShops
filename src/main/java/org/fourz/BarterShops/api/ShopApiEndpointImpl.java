@@ -279,6 +279,11 @@ public class ShopApiEndpointImpl implements IBarterShopsApiService {
                 String isStackable = meta.get("shop_config_is_stackable");
                 if (isStackable != null) {
                     result.put("isStackable", Boolean.parseBoolean(isStackable));
+                    if (!Boolean.parseBoolean(isStackable)) {
+                        // #2845: EXACT or BIN; no stored mode = BIN
+                        String mode = meta.get("shop_config_nonstack_mode");
+                        result.put("nonStackMode", "EXACT".equalsIgnoreCase(mode) ? "EXACT" : "BIN");
+                    }
                 }
 
                 return ApiResponse.success(result);

@@ -144,6 +144,11 @@ public record ShopDataDTO(
         return "true".equalsIgnoreCase(value);
     }
 
+    /** Stored non-stacking mode (EXACT or BIN), or null when never chosen (#2845). */
+    public String getNonStackMode() {
+        return metadata.get("shop_config_nonstack_mode");
+    }
+
     /**
      * Check if shop type has been detected/locked.
      *
@@ -178,7 +183,8 @@ public record ShopDataDTO(
         "shop_config_accepted_payments",
         "shop_config_is_stackable",
         "shop_config_type_detected",
-        "shop_config_is_admin"
+        "shop_config_is_admin",
+        "shop_config_nonstack_mode"
     );
 
     /**
@@ -362,6 +368,12 @@ public record ShopDataDTO(
          */
         public Builder isStackable(boolean stackable) {
             metadata.put("shop_config_is_stackable", String.valueOf(stackable));
+            return this;
+        }
+
+        /** Set the non-stacking mode (EXACT or BIN) (#2845). */
+        public Builder nonStackMode(String mode) {
+            if (mode != null) metadata.put("shop_config_nonstack_mode", mode);
             return this;
         }
 

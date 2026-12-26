@@ -24,6 +24,7 @@ import org.fourz.rvnkcore.util.log.LogManager;
 
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -93,6 +94,10 @@ public class SignInteraction {
                 if (barterSign.getItemOffering() == null) {
                     logger.info("[OFFERING] Setting to " + itemInHand.getType() + " (qty=" + itemInHand.getAmount() + ")");
                     barterSign.configureStackableShop(itemInHand, itemInHand.getAmount());
+                    if (!barterSign.isStackable()) {
+                        // A new non-stacking offer starts as EXACT; clicking it again makes a bin (#2845)
+                        barterSign.setNonStackMode(org.fourz.BarterShops.shop.NonStackMode.EXACT);
+                    }
 
                     // UNIFIED: Refresh sign state (updates rules + displays sign immediately)
                     refreshSignState(sign, barterSign);
@@ -100,6 +105,10 @@ public class SignInteraction {
                     int ruleCount = barterSign.getShopContainerWrapper() != null ? barterSign.getShopContainerWrapper().getValidationRules().size() : 0;
                     logger.info("[VALIDATION] Sign state refreshed - Container has " + ruleCount + " RULES");
                     player.sendMessage(ChatColor.GREEN + "+ Offering set: " + itemInHand.getAmount() + "x " + formatItemName(itemInHand));
+                    if (!barterSign.isStackable()) {
+                        player.sendMessage(ChatColor.AQUA + "Exact item: only copies of this item sell.");
+                        player.sendMessage(ChatColor.GRAY + "Click again with it to make a Bin (any item, one price).");
+                    }
                     player.sendMessage(ChatColor.GRAY + "Now set payment/price");
 
                     // Save configuration to database
@@ -113,6 +122,26 @@ public class SignInteraction {
                     // itself, and the chest cannot tell stock from payment. Refuse it; shift-click
                     // removal stays open so an existing bad option can still be taken off.
                     if (!player.isSneaking() && barterSign.getItemOffering().isSimilar(itemInHand)) {
+                        if (!barterSign.isStackable()) {
+                            // #2845: clicking the offer again switches a non-stacking shop between
+                            // EXACT (only copies of this item) and BIN (any item, one price).
+                            org.fourz.BarterShops.shop.NonStackMode next = barterSign.isExactShop()
+                                    ? org.fourz.BarterShops.shop.NonStackMode.BIN
+                                    : org.fourz.BarterShops.shop.NonStackMode.EXACT;
+                            barterSign.setNonStackMode(next);
+                            refreshSignState(sign, barterSign);
+                            if (next == org.fourz.BarterShops.shop.NonStackMode.BIN) {
+                                player.sendMessage(ChatColor.AQUA + "Bin: any item in the chest sells at one price; customers pick it.");
+                            } else {
+                                player.sendMessage(ChatColor.AQUA + "Exact item: only copies of "
+                                        + formatItemName(barterSign.getItemOffering()) + " sell.");
+                            }
+                            player.sendMessage(ChatColor.GRAY + "Click again with it to switch back.");
+                            if (barterSign.getShopId() > 0) {
+                                plugin.getSignManager().saveSignConfiguration(barterSign);
+                            }
+                            break;
+                        }
                         player.sendMessage(ChatColor.RED + "x Payment can't be the same item as the offering ("
                                 + formatItemName(itemInHand) + ")");
                         break;
@@ -853,54 +882,13 @@ public class SignInteraction {
             return;
         }
 
-        // Get first non-air item from chest that is not payment. Payments land in this same
-        // chest, so without the skip buyer B was sold buyer A's diamonds (#2116).
-        // A configured offering wins first: a shop that sells the same item it accepts (water for
-        // water) would otherwise find nothing to sell.
-        ItemStack offering = null;
-        ItemStack configured = barterSign.getItemOffering();
-        if (configured != null) {
-            for (ItemStack item : nsStockInv.getContents()) {
-                if (item != null && item.isSimilar(configured)) {
-                    offering = item.clone();
-                    offering.setAmount(1); // Non-stackable: quantity 1
-                    break;
-                }
-            }
-        }
-        if (configured != null && offering == null) {
-            // The sign names the configured item; never sell another one in its place (#2844:
-            // a plain sword for "Raven Blade", a fresh pickaxe for a damaged one, a fuller box).
-            showTemporaryStatus(sign, barterSign, "\u00A7cOut of", "\u00A7cstock");
-            logger.debug("Trade rejected - configured offering not in the chest");
-            return;
-        }
-        if (offering == null) {
-            // No configured offer: the shop sells whatever is in the chest.
-            for (ItemStack item : nsStockInv.getContents()) {
-                if (item != null && item.getType() != Material.AIR
-                        && !item.isSimilar(paymentItem) && !barterSign.isPaymentAccepted(item)) {
-                    offering = item.clone();
-                    offering.setAmount(1); // Non-stackable: quantity 1
-                    break;
-                }
-            }
-        }
-
-        if (offering == null) {
-            showTemporaryStatus(sign, barterSign, "\u00A7cNo items", "\u00A7cin shop");
-            logger.debug("Trade rejected - no items in shop container");
-            return;
-        }
-
-        // Verify player has payment
+        // Verify the player has the payment first: both modes need it, and a bin opens a menu.
         int playerPayment = 0;
         for (ItemStack item : player.getInventory().getContents()) {
             if (item != null && item.isSimilar(paymentItem)) {
                 playerPayment += item.getAmount();
             }
         }
-
         if (playerPayment < paymentAmount) {
             showTemporaryStatus(sign, barterSign, "\u00A7eNeed: " + paymentAmount,
                                "\u00A7e" + formatItemName(paymentItem));
@@ -909,8 +897,45 @@ public class SignInteraction {
             return;
         }
 
-        // Both validations passed - initiate trade session
-        executeConfiguredTrade(player, sign, barterSign, tradeEngine, offering, paymentItem, paymentAmount);
+        if (barterSign.isExactShop()) {
+            // EXACT (#2845): only an exact copy of the configured item sells; the sign names it, so
+            // never another one in its place (#2844: a plain sword for "Raven Blade").
+            ItemStack configured = barterSign.getItemOffering();
+            ItemStack offering = null;
+            for (ItemStack item : nsStockInv.getContents()) {
+                if (item != null && item.isSimilar(configured)) {
+                    offering = item.clone();
+                    offering.setAmount(1);
+                    break;
+                }
+            }
+            if (offering == null) {
+                showTemporaryStatus(sign, barterSign, "\u00A7cOut of", "\u00A7cstock");
+                logger.debug("Trade rejected - configured offering not in the chest");
+                return;
+            }
+            executeConfiguredTrade(player, sign, barterSign, tradeEngine, offering, paymentItem, paymentAmount);
+            return;
+        }
+
+        // BIN (#2845, the original non-stackable spec): any item in the chest at one price, picked by
+        // the customer. Payments land in this same chest, so they are never offered (#2116).
+        List<ItemStack> stock = new ArrayList<>();
+        for (ItemStack item : nsStockInv.getContents()) {
+            if (item != null && item.getType() != Material.AIR
+                    && !item.isSimilar(paymentItem) && !barterSign.isPaymentAccepted(item)) {
+                stock.add(item);
+            }
+        }
+        if (stock.isEmpty()) {
+            showTemporaryStatus(sign, barterSign, "\u00A7cNo items", "\u00A7cin shop");
+            logger.debug("Trade rejected - no items in the bin");
+            return;
+        }
+        final ItemStack payFinal = paymentItem;
+        final int payAmountFinal = paymentAmount;
+        plugin.getBinPickerGUI().open(player, stock, paymentAmount + "x " + formatItemName(paymentItem),
+            picked -> executeConfiguredTrade(player, sign, barterSign, tradeEngine, picked, payFinal, payAmountFinal));
     }
 
     /**

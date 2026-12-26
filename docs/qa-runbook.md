@@ -65,6 +65,23 @@ Then the owner deletes each test shop from its sign (right-click to `[DELETE?]`,
 Do not use `/shop debug remove` for this: it leaves the shop in memory until a restart
 ([#2824](https://github.com/fourz/Ravenkaft-Dev/issues/2824)).
 
+## Shop modes (1.1.51, #2845)
+
+Read [Inventory Types](user-guide.md#inventory-types) first. Expected results depend on the mode:
+
+| Mode | Case | Expect |
+|---|---|---|
+| Exact | only a look-alike in the chest (plain sword for "Raven Blade") | "Out of stock", nothing moves |
+| Exact | owner puts a look-alike in the chest | refused by the chest |
+| Exact | exact copy and look-alike in the chest | the exact copy sells; the look-alike stays |
+| Bin | buyer left-clicks with the payment | a "Pick an item" menu with the stock (arrows past 45 items); the picked item, then confirm |
+| Bin | picked item gone before confirm | refused, nothing taken |
+| Bin | three different hats | the picked hat arrives with its model, name and lore; again after a restart |
+| Any | non-stacking item, full inventory | it drops at the feet: "! 1 item dropped at your feet" |
+| Setup | second click with the offer | toggles Exact <-> Bin; the sign shows the item name or "Any item" |
+
+Test world on Dev: `barter_qa` (flat, no monsters). The bot plays the customer in survival.
+
 ## Bot test on RVNK Dev
 
 The bot is `wizardofire`. Ask the operator before you use the account. Bot commands and rules are in the
