@@ -191,8 +191,9 @@ public class SignInteraction {
                             if (barterSign.getShopId() > 0) {
                                 plugin.getSignManager().saveSignConfiguration(barterSign);
                             }
-                        } else if (currentPrice.getType() == itemInHand.getType()) {
-                            // Adjust price amount with same currency; step = held stack size
+                        } else if (currentPrice.isSimilar(itemInHand)) {
+                            // Adjust price amount with the same currency (name and tags too, #2844);
+                            // a plain diamond on a "Gem" price is a currency change, said below.
                             int currentAmount = barterSign.getPriceAmount();
                             int step = itemInHand.getAmount();
                             int newAmount;
@@ -460,7 +461,7 @@ public class SignInteraction {
         }
 
         ItemStack offering = barterSign.getItemOffering();
-        if (offering == null || offering.getType() != itemInHand.getType()) {
+        if (offering == null || !offering.isSimilar(itemInHand)) {
             player.sendMessage(ChatColor.RED + "Hold the offering item (" +
                 (offering != null ? formatItemName(offering) : "not set") + ")");
             return;
@@ -867,7 +868,15 @@ public class SignInteraction {
                 }
             }
         }
+        if (configured != null && offering == null) {
+            // The sign names the configured item; never sell another one in its place (#2844:
+            // a plain sword for "Raven Blade", a fresh pickaxe for a damaged one, a fuller box).
+            showTemporaryStatus(sign, barterSign, "\u00A7cOut of", "\u00A7cstock");
+            logger.debug("Trade rejected - configured offering not in the chest");
+            return;
+        }
         if (offering == null) {
+            // No configured offer: the shop sells whatever is in the chest.
             for (ItemStack item : nsStockInv.getContents()) {
                 if (item != null && item.getType() != Material.AIR
                         && !item.isSimilar(paymentItem) && !barterSign.isPaymentAccepted(item)) {

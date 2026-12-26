@@ -346,7 +346,7 @@ public class TradeEngine {
                     plugin.getServer().getScheduler().runTask(plugin, () -> {
                         dropItems(dropLoc, dropItem, overflow);
                         buyer.sendMessage(ChatColor.YELLOW + "! " + overflow +
-                            " items dropped at your feet - inventory full");
+                            (overflow == 1 ? " item" : " items") + " dropped at your feet - inventory full");
                     });
                     logger.debug("Scheduled drop of " + overflow + " overflow items for " + buyer.getName());
                 }
