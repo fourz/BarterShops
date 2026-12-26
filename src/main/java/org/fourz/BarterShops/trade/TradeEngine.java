@@ -367,7 +367,8 @@ public class TradeEngine {
 
         } catch (TradeException e) {
             // Transaction failed: ROLLBACK both inventories (wrapper-aware)
-            logger.error("Trade failed, rolling back: " + e.getMessage());
+            // An expected outcome (out of stock, full chest, payment missing), not a fault (#2822).
+            logger.warning("Trade failed, rolling back: " + e.getMessage());
             buyerSnapshot.restore(buyer.getInventory());
             if (shopSnapshot != null && shopInv != null) {
                 shopSnapshot.restore(shopInv);
