@@ -63,8 +63,10 @@ public class ContainerValidationHelper {
             BarterSign barterSign,
             ShopContainer shopContainer) {
 
-        // Owner can place offering item (for restocking)
-        if (barterSign.getItemOffering() != null &&
+        // Owner can place the offering item (restocking). Stackable shops match by type; a
+        // non-stacking shop goes to its chest rule instead (#2845): EXACT takes only exact copies,
+        // BIN any single piece. A type match let a plain sword into a "Raven Blade" shop.
+        if (barterSign.isStackable() && barterSign.getItemOffering() != null &&
             item.getType() == barterSign.getItemOffering().getType()) {
             return ValidationResult.success();
         }
