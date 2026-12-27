@@ -117,9 +117,13 @@ public class BarterSign implements ISignData {
     /** The stored mode, or null when never chosen (#2845). */
     public org.fourz.BarterShops.shop.NonStackMode getStoredNonStackMode() { return nonStackMode; }
     public void setNonStackMode(org.fourz.BarterShops.shop.NonStackMode mode) { this.nonStackMode = mode; }
-    /** A non-stacking shop that sells only exact copies of its configured item. */
+    /**
+     * A non-stacking shop that trades only exact copies of its configured item. A "We Buy" shop for a
+     * non-stacking item is always exact: buying "any item" makes no sense (#2823, Derek 2026-12-27).
+     */
     public boolean isExactShop() {
-        return !isStackable && nonStackMode == org.fourz.BarterShops.shop.NonStackMode.EXACT && itemOffering != null;
+        return !isStackable && itemOffering != null
+                && (nonStackMode == org.fourz.BarterShops.shop.NonStackMode.EXACT || type == SignType.BUY);
     }
     /** A non-stacking shop that sells any item from the chest, picked by the customer. */
     public boolean isBinShop() { return !isStackable && !isExactShop(); }
@@ -308,7 +312,10 @@ public class BarterSign implements ISignData {
     /** The chest rule for a non-stacking shop: exact copies only (EXACT) or any single piece (BIN). */
     public org.fourz.BarterShops.container.validation.ValidationRule nonStackRule() {
         if (isExactShop()) {
-            return new org.fourz.BarterShops.container.validation.ExactItemRule(itemOffering);
+            // A We Buy chest also holds the price the shop pays with (#2823)
+            return type == SignType.BUY && priceItem != null
+                    ? new org.fourz.BarterShops.container.validation.ExactItemRule(itemOffering, priceItem)
+                    : new org.fourz.BarterShops.container.validation.ExactItemRule(itemOffering);
         }
         return new org.fourz.BarterShops.container.validation.UnstackableItemOnlyRule();
     }

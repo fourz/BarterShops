@@ -127,6 +127,12 @@ public class SignInteraction {
                         // itself, and the chest cannot tell stock from payment. Refuse it; shift-click
                         // removal stays open so an existing bad option can still be taken off.
                         if (!player.isSneaking() && barterSign.getItemOffering().isSimilar(itemInHand)) {
+                            if (!barterSign.isStackable() && barterSign.getType() == SignType.BUY) {
+                                // #2823: a We Buy shop buys exact copies only; there is no Bin for buying
+                                player.sendMessage(ChatColor.AQUA + "A We Buy shop buys exact copies of "
+                                        + formatItemName(barterSign.getItemOffering()) + " only. Bin is for selling.");
+                                break;
+                            }
                             if (!barterSign.isStackable()) {
                                 // #2845: clicking the offer again switches a non-stacking shop between
                                 // EXACT (only copies of this item) and BIN (any item, one price).
@@ -830,9 +836,14 @@ public class SignInteraction {
         logger.debug("Processing non-stackable trade for " + player.getName());
 
         if (barterSign.getType() == SignType.BUY) {
-            // A "We Buy" shop buys one set item; a non-stackable shop has none (#2820)
-            showTemporaryStatus(sign, barterSign, "\u00A7cWe Buy needs", "\u00A7ca set item");
-            player.sendMessage(ChatColor.RED + "This shop buys a set item, but it is not set up as a stackable shop. Ask the owner to set the item.");
+            // #2823: a We Buy shop for a non-stacking item buys exact copies of it (always Exact)
+            ItemStack price = barterSign.getPriceItem();
+            int amount = barterSign.getPriceAmount();
+            if (!barterSign.isExactShop() || price == null || amount <= 0) {
+                showTemporaryStatus(sign, barterSign, "\u00A7cNot", "\u00A7cconfigured");
+                return;
+            }
+            processBuyTrade(player, sign, barterSign, barterSign.getItemOffering(), price, amount);
             return;
         }
 

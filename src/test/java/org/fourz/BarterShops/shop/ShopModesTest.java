@@ -166,4 +166,38 @@ class ShopModesTest {
         assertTrue(line3.apply(stack).contains("STACK"));
         for (BarterSign b : new BarterSign[] {exact, bin, stack}) assertFalse(line3.apply(b).contains("UNIQ"));
     }
+
+    @Test
+    @DisplayName("#2823: a We Buy shop for a non-stacking item is always Exact, and its chest takes the price item")
+    void weBuyIsExact() {
+        ItemStack sword = item(Material.DIAMOND_SWORD, 1, null);
+        when(sword.clone()).thenReturn(sword);
+        ItemStack diamond = item(Material.DIAMOND, 1, null);
+        when(diamond.clone()).thenReturn(diamond);
+        ItemStack lookAlike = item(Material.DIAMOND_SWORD, 1, null);
+        ItemStack dirt = item(Material.DIRT, 1, null);
+        when(sword.isSimilar(sword)).thenReturn(true);
+        when(diamond.isSimilar(diamond)).thenReturn(true);
+        for (NonStackMode stored : new NonStackMode[] {NonStackMode.BIN, null, NonStackMode.EXACT}) {
+            BarterSign b = new BarterSign.Builder().id("buy").owner(java.util.UUID.randomUUID())
+                    .type(org.fourz.BarterShops.sign.SignType.BUY).build();
+            b.configureStackableShop(sword, 1);
+            b.setStackable(false);
+            b.setNonStackMode(stored);
+            b.configurePrice(diamond, 3);
+            assertTrue(b.isExactShop(), "stored " + stored);
+            assertFalse(b.isBinShop(), "stored " + stored);
+            org.fourz.BarterShops.container.validation.ValidationRule rule = b.nonStackRule();
+            assertTrue(rule.validate(sword).isValid(), "exact copy");
+            assertTrue(rule.validate(diamond).isValid(), "price item");
+            assertFalse(rule.validate(lookAlike).isValid(), "look-alike");
+            assertFalse(rule.validate(dirt).isValid(), "other item");
+        }
+        // a selling Exact shop's chest still refuses the price item (the trade puts payment in itself)
+        BarterSign sell = new BarterSign.Builder().id("sell").owner(java.util.UUID.randomUUID())
+                .type(org.fourz.BarterShops.sign.SignType.SELL).build();
+        sell.configureStackableShop(sword, 1); sell.setStackable(false); sell.setNonStackMode(NonStackMode.EXACT);
+        sell.configurePrice(diamond, 3);
+        assertFalse(sell.nonStackRule().validate(diamond).isValid());
+    }
 }

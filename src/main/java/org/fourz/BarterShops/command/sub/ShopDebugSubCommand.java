@@ -921,6 +921,10 @@ public class ShopDebugSubCommand implements SubCommand {
                             shop.locationX(), shop.locationY(), shop.locationZ());
                     ChunkLoadUtility.loadChunkForBlock(signLoc).thenRun(() ->
                         Bukkit.getScheduler().runTask(plugin, () -> {
+                            // The same clean-up as the owner's delete on the sign (#2824): drop the
+                            // shop from the SignManager cache and the container guard, else a new
+                            // shop on this block takes over the old settings until a restart.
+                            plugin.getSignManager().removeBarterSign(signLoc);
                             Block signBlock = signLoc.getBlock();
                             if (signBlock.getType().name().contains("SIGN")) {
                                 signBlock.setType(org.bukkit.Material.AIR);
