@@ -1,10 +1,12 @@
 # BarterShops Administrator Guide
 
-**Version**: 1.0-SNAPSHOT
-**For**: Server Administrators and Staff
-**Last Updated**: February 2026
+**Version**: 1.1.56
+**For**: Server administrators and staff
+**Last Updated**: 2026-12-27
 
-This guide covers installation, configuration, permissions, and administrative features of BarterShops.
+This guide covers installation, configuration, permissions, the shop modes, and the staff tools of
+BarterShops 1.1.56. Facts are read from the source at that version; the file or class is named where
+it matters. The full command list is in [api/commands.md](api/commands.md).
 
 ---
 
@@ -13,11 +15,12 @@ This guide covers installation, configuration, permissions, and administrative f
 1. [Installation](#installation)
 2. [Configuration](#configuration)
 3. [Permissions Reference](#permissions-reference)
-4. [Commands Reference](#commands-reference)
-5. [Database Management](#database-management)
-6. [Administrative Tools](#administrative-tools)
-7. [Troubleshooting](#troubleshooting)
-8. [Integration](#integration)
+4. [Commands for Staff](#commands-for-staff)
+5. [Shop Modes: Stackable, Exact, Bin](#shop-modes-stackable-exact-bin)
+6. [Database](#database)
+7. [Administrative Tools](#administrative-tools)
+8. [Troubleshooting](#troubleshooting)
+9. [Integration](#integration)
 
 ---
 
@@ -25,672 +28,389 @@ This guide covers installation, configuration, permissions, and administrative f
 
 ### Requirements
 
-- **Server**: Spigot, Paper, or compatible fork (1.16+)
-- **Java**: Java 17 or higher
-- **Dependencies** (optional):
-  - RVNKCore 1.3.0+ (softdepend - enhanced logging and service integration)
-  - Vault (for economy integration with SELL/BUY shop types)
-  - LuckPerms or PermissionsEx (for advanced permission management)
+- **Server**: Paper or Spigot for Minecraft 26.1 (`api-version: '26.1'` in `plugin.yml`).
+- **Java**: the jar is compiled to Java 21 bytecode.
+- **Soft dependencies** (`plugin.yml`): RVNKCore, Vault, WorldGuard, GriefPrevention.
+  - `database.mode: shared` (the shipped default) borrows RVNKCore's connection pool and fails
+    without RVNKCore. `database.mode: standalone` uses `storage.mysql.*` and works without it.
+  - SELL and BUY ("We Buy") shop types are switched off when no Vault economy is present
+    (`TypeAvailabilityManager`). Barter shops need no economy.
 
 ### Installation Steps
 
-1. **Download the Plugin**
-   - Get the latest `BarterShops-X.X.X.jar` from releases
-   - Verify checksum if provided
-
-2. **Install to Server**
-   ```
-   server/
-   └── plugins/
-       └── BarterShops-X.X.X.jar
-   ```
-
-3. **Start Server**
-   - Run your server to generate default configuration files
-   - Check console for successful loading:
-     ```
-     [INFO] [BarterShops] BarterShops has been loaded
-     ```
-
-4. **Configure Settings**
-   - Edit `plugins/BarterShops/config.yml`
-   - Configure database backend (MySQL or SQLite)
-   - Set permission defaults
-   - Customize messages
-
-5. **Reload Configuration**
-   ```
-   /shop admin reload
-   ```
+1. Put the jar in `plugins/`. Never overwrite the jar of a running server; stop it first.
+2. Start the server. The plugin writes `plugins/BarterShops/config.yml` when the file does not exist.
+3. Edit `config.yml` (database, log level).
+4. Apply the change with `/shop reload`, or restart for a storage-backend change.
+5. Check the version from the console: `version BarterShops`.
 
 ### First-Time Setup Checklist
 
-- [ ] Plugin installed and loaded successfully
-- [ ] Database configured (SQLite default, MySQL for production)
-- [ ] Permissions configured for player groups
-- [ ] Messages customized for your server
-- [ ] Test shop creation by a player
-- [ ] Verify shop persistence after server restart
-- [ ] Check log level (WARNING for production, INFO for testing)
+- [ ] Plugin loaded; `version BarterShops` shows the expected number
+- [ ] Database configured and reachable (`/shop debug` shows the database type and fallback mode)
+- [ ] `bartershops.use` and `bartershops.create` granted to the player group (both default to false)
+- [ ] A test shop made with a `[barter]` sign
+- [ ] The shop is still there after a restart
+- [ ] `general.logLevel` is WARNING on production
+- [ ] `debug.allow-test-data` is false everywhere except RVNK Dev
 
 ---
 
 ## Configuration
 
-### config.yml Structure
+### Top-level sections of the shipped `config.yml`
+
+| Section | Purpose |
+|---------|---------|
+| `database.mode` | `shared` (RVNKCore pool) or `standalone` (own pool) |
+| `general.logLevel` | log level for every BarterShops logger |
+| `storage` | `type` (`mysql` or `sqlite`), `mysql.*`, `sqlite.*`, `tablePrefix` (default `barter_`) |
+| `retention` | trade-record archiving |
+| `api` | REST API (`enabled: false` by default) |
+| `economy` | `fees`, `taxes`, `mixed_trades` |
+| `shop-groups` | groups and co-owners |
+| `protection` | region protection provider and limits |
+| `notifications` | notification defaults and types |
+| `messages` | message text |
+| `shop-types.enabled`, `sign-types.enabled` | which of BARTER, SELL, BUY the TYPE screen offers |
+| `sign` | sign text templates |
+| `debug.allow-test-data` | allows `/shop debug seed` and `/shop debug create` |
+
+> **A new key in the shipped `config.yml` does not reach a server that already has the file.**
+> The plugin writes `config.yml` only when it is missing. When a release adds a key, add it to the
+> server's file by hand, or rely on the code default. Example: `debug.allow-test-data` reads false
+> when the key is missing, which is the safe value.
+
+### `general.logLevel`
+
+The shipped comment lists `DEBUG, INFO, WARNING, SEVERE`. RVNKCore's `LogManager.parseLevel()` also
+accepts `FINE`, `WARN`, `ERROR`, `OFF` and `ALL`; any other value runs at INFO.
+`/shop debug loglevel <level>` changes the level at runtime **and saves it to `config.yml`**, so a
+debugging session stays on across restarts until you set it back.
+
+| Server | Recommended |
+|--------|-------------|
+| Production | WARNING |
+| Staging (Event) | INFO or WARNING |
+| Development | DEBUG while debugging, then back |
+
+### `storage`
 
 ```yaml
-general:
-  # Log level: DEBUG, INFO, WARNING, SEVERE
-  # DEBUG: All debug messages (development only)
-  # INFO: Operational logs (testing/staging)
-  # WARNING: Important warnings only (production recommended)
-  # SEVERE: Critical errors only
-  logLevel: WARNING
-
 storage:
-  # Database backend: sqlite or mysql
-  type: sqlite
-
+  type: mysql          # mysql or sqlite
   mysql:
     host: localhost
     port: 3306
-    username: minecraft
-    password: 'secure_password_here'
+    username: <user>
+    password: ''
     useSSL: false
     database: bartershops
-    tablePrefix: bartershops_
-
+    tablePrefix: "barter_"
   sqlite:
-    # Relative to plugin data folder
-    database: data.db
-
-retention:
-  # Automatically move old trade records out of the active table
-  enabled: true
-  # Records older than this many days are moved to the archive table
-  active-days: 30
-  # "archive" = move to barter_trade_records_archive before removing
-  action: archive
-
-messages:
-  generic:
-    error:
-    - '[Error]'
-    success:
-    - '[Success]'
-    info:
-    - '[Info]'
-    help:
-    - '[Help]'
-    no_held_item:
-    - 'You must be holding an item!'
-
-  sign:
-    create:
-      denied:
-      - 'You do not have permission to create this sign!'
-    use:
-      denied:
-      - 'You do not have permission to use this sign!'
-    setup:
-    - 'Hold the item you wish to sell and left-click the sign.'
-
-sign:
-  setup:
-  - '&5%1'
-  - 'L-Click with'
-  - 'item you want'
-  - 'to sell'
-
-  main_menu:
-  - '&2Barter Shop'
-  - '(right-click)'
-  - '&9%1'
-  - '&9%2'
+    database: data.db  # in plugins/BarterShops/
+    tablePrefix: "barter_"
 ```
 
-### Configuration Options Explained
+Never paste a real password into a doc, an issue or a chat. A change of `storage.type` needs a
+restart; `/shop reload` says so and keeps the current backend.
 
-#### General Settings
+### `retention`
 
-| Option | Values | Default | Description |
-|--------|--------|---------|-------------|
-| `logLevel` | DEBUG, INFO, WARNING, SEVERE | WARNING | Plugin logging verbosity |
+Runs 5 minutes after start, then every 24 hours (`RetentionManager`).
 
-**Recommended Log Levels:**
-- **Production**: WARNING (minimal console noise)
-- **Staging**: INFO (operational visibility)
-- **Development**: DEBUG (full diagnostic output)
+| Key | Default in shipped file | Effect |
+|-----|-------------------------|--------|
+| `retention.enabled` | true | archiving on or off |
+| `retention.active-days` | 30 | trade records older than this move from `barter_trade_records` to `barter_trade_records_archive` |
+| `retention.action` | archive | only `archive` is implemented |
+| `retention.archive-days` | 365 | archive rows older than this are deleted. 0 keeps them forever. The code default, when the key is missing, is 0. |
 
-#### Storage Settings
+A change to `retention` needs a restart; `/shop reload` does not restart the scheduler.
 
-##### SQLite (Default)
+### `debug.allow-test-data`
 
-Best for:
-- Small to medium servers (under 100 players)
-- Simple setup requirements
-- Single-server deployments
-
-```yaml
-storage:
-  type: sqlite
-  sqlite:
-    database: data.db
-```
-
-**Database Location**: `plugins/BarterShops/data.db`
-
-##### MySQL (Recommended for Production)
-
-Best for:
-- Large servers (100+ concurrent players)
-- Multi-server networks
-- Advanced backup/replication needs
-
-```yaml
-storage:
-  type: mysql
-  mysql:
-    host: localhost
-    port: 3306
-    username: bartershops_user
-    password: 'strong_password_here'
-    useSSL: false
-    database: bartershops
-    tablePrefix: bartershops_
-```
-
-**Security Best Practices:**
-- Create dedicated MySQL user with minimal permissions
-- Use strong, unique password
-- Enable SSL for remote connections
-- Restrict database access to localhost if possible
-
-**MySQL Setup Commands:**
-```sql
-CREATE DATABASE bartershops CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER 'bartershops_user'@'localhost' IDENTIFIED BY 'strong_password';
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER ON bartershops.* TO 'bartershops_user'@'localhost';
-FLUSH PRIVILEGES;
-```
-
-#### Retention Settings
-
-Controls automatic archiving of old trade history records. Runs once every 24 hours (5-minute startup delay to avoid server load spikes).
-
-| Option | Values | Default | Description |
-|--------|--------|---------|-------------|
-| `retention.enabled` | true/false | true | Enable automatic archiving |
-| `retention.active-days` | integer | 30 | Records older than N days are archived |
-| `retention.action` | archive | archive | Move records to archive table before removing from active |
-
-**Archive behavior**: Records are INSERT-SELECTed from `barter_trade_records` into `barter_trade_records_archive`, then deleted from the active table. The archive table is retained indefinitely (no pruning currently). Set `active-days: 0` to archive all records immediately on next cycle.
-
-**When to adjust**:
-- High-traffic servers: reduce `active-days` (e.g., 14) to keep queries fast
-- Low-traffic or audit-heavy servers: increase (e.g., 90) or disable archiving
-
-#### Message Customization
-
-Messages support Minecraft color codes (`&a`, `&c`, etc.) and placeholders:
-
-| Placeholder | Replacement | Example Usage |
-|-------------|-------------|---------------|
-| `%1` | First dynamic value | Shop name, player name |
-| `%2` | Second dynamic value | Item count, location |
-| `%3` | Third dynamic value | Additional context |
-
-**Example**:
-```yaml
-messages:
-  shop:
-    created:
-    - '&a✓ Shop "&f%1&a" created at %2'
-```
+`/shop debug seed ...` (except `status`) and `/shop debug create ...` write and delete real rows in
+the shop database. They refuse unless this key is `true`. Keep it false outside RVNK Dev.
 
 ---
 
 ## Permissions Reference
 
-### Player Permissions
+These are all the nodes in `plugin.yml` for 1.1.56. Nodes that older versions of this guide named
+(`bartershops.list`, `bartershops.info`, `bartershops.remove`, `bartershops.nearby`,
+`bartershops.admin.inspect`, `bartershops.admin.clear`, `bartershops.admin.reload`,
+`bartershops.admin.remove`, `bartershops.admin.trade`, `bartershops.reload`) are not checked by any
+code. Remove them from LuckPerms if they were granted.
 
-| Permission | Default | Description |
-|-----------|---------|-------------|
-| `bartershops.create` | true | Allow creating shops |
-| `bartershops.list` | true | Allow listing own shops |
-| `bartershops.info` | true | Allow viewing shop details |
-| `bartershops.remove` | true | Allow removing own shops |
-| `bartershops.nearby` | true | Allow finding nearby shops |
-| `bartershops.use` | true | Allow using/trading at shops |
+| Node | Default | Grants |
+|------|---------|--------|
+| `bartershops.use` | false | trading at shops (customer sign clicks); `list`, `info`, `history`, `nearby`, `rate`, `reviews` |
+| `bartershops.create` | false | making a `[barter]` sign and configuring it; `create`, `remove`, `template`, `notifications`, `region`, `stats`, `fee`, `tax` |
+| `bartershops.economy.fee` | op | `/shop fee` |
+| `bartershops.economy.tax` | op | `/shop tax` |
+| `bartershops.group.*` | false | the six group nodes |
+| `bartershops.group.list` / `.info` / `.rename` / `.manage` / `.transfer` | false | `/shop group`; `.info` also `/shop shared` |
+| `bartershops.group.coowner` | false | `/shop share`, `/shop unshare` |
+| `bartershops.admin` | op | every staff command, the bypass on every player command, breaking any shop sign, other players' stats |
 
-### Administrative Permissions
+Points to know:
 
-| Permission | Default | Description |
-|-----------|---------|-------------|
-| `bartershops.admin` | op | Access to `/shop admin` commands |
-| `bartershops.admin.inspect` | op | Inspect any shop (bypass ownership) |
-| `bartershops.admin.clear` | op | Clear shop inventories |
-| `bartershops.admin.reload` | op | Reload plugin configuration |
-| `bartershops.admin.remove` | op | Remove any shop (bypass ownership) |
-| `bartershops.admin.trade` | op | Force-execute a trade via `/shop trade` (console-capable) |
-| `bartershops.reload` | op | Alternative reload permission |
+- `bartershops.create` does **not** include `bartershops.use`; it has no `children:`. A player who
+  owns shops and trades at others needs both.
+- Ops do not get `default: false` nodes. An op without `bartershops.create` cannot make a shop sign
+  ("You don't have permission to create shops."), even though `bartershops.admin` passes the
+  `/shop` commands.
+- Only a player in **Survival** mode is a customer (`BarterSign.isCustomer()`). Staff in Creative
+  cannot test a trade at another player's shop.
 
-### Permission Examples
-
-#### LuckPerms Configuration
+### LuckPerms example
 
 ```bash
-# Grant basic shop permissions to all players
+lp group default permission set bartershops.use true
 lp group default permission set bartershops.create true
-lp group default permission set bartershops.list true
-lp group default permission set bartershops.nearby true
-
-# Grant admin permissions to moderators
+lp group default permission set bartershops.group.* true
 lp group moderator permission set bartershops.admin true
-lp group moderator permission set bartershops.admin.inspect true
-
-# Grant full permissions to admins
-lp group admin permission set bartershops.* true
-```
-
-#### PermissionsEx Configuration
-
-```yaml
-groups:
-  default:
-    permissions:
-      - bartershops.create
-      - bartershops.list
-      - bartershops.nearby
-      - bartershops.use
-
-  moderator:
-    permissions:
-      - bartershops.admin
-      - bartershops.admin.inspect
-
-  admin:
-    permissions:
-      - bartershops.*
 ```
 
 ---
 
-## Commands Reference
+## Commands for Staff
 
-### Player Commands
+All need `bartershops.admin` and run from the console unless marked. Details, replies and the full
+player list: [api/commands.md](api/commands.md).
 
-| Command | Permission | Description | Example |
-|---------|-----------|-------------|---------|
-| `/shop create <name>` | `bartershops.create` | Create a shop | `/shop create Diamond Shop` |
-| `/shop list` | `bartershops.list` | List your shops | `/shop list` |
-| `/shop info <id>` | `bartershops.info` | View shop details | `/shop info 5` |
-| `/shop remove <id>` | `bartershops.remove` | Remove your shop | `/shop remove 3` |
-| `/shop nearby [radius]` | `bartershops.nearby` | Find nearby shops | `/shop nearby 100` |
+| Command | Use |
+|---------|-----|
+| `/shop debug` | database type, fallback mode, RVNKCore, uptime, log level |
+| `/shop debug info <id>` | the full database record of a shop, with every metadata key |
+| `/shop debug validate [id]` | sign and chest check for one or all shops |
+| `/shop debug stock <id> [amount]` | list the chest contents; with an amount, fill it |
+| `/shop debug changeowner <id> <player>` | move a shop to another owner |
+| `/shop debug rebind <id> <world> <x> <y> <z>` | point a shop at another chest |
+| `/shop debug rename <id> <name>`, `activate <id>`, `deactivate <id>` | edit the record |
+| `/shop debug remove <id>` | force-delete a shop and clear it from the cache |
+| `/shop debug loglevel [level]` | read or set the log level (saved to `config.yml`) |
+| `/shop debug seed <...>`, `/shop debug create <...>` | test data, RVNK Dev only |
+| `/shop admin cleanup [confirm]` | list orphaned shops; `confirm` deactivates them |
+| `/shop admin stats` | shop count, sessions, version, memory |
+| `/shop clear <id>` | empty a shop's chest (cannot be undone) |
+| `/shop trade <player> <id> [qty]` | give items from a shop with no payment |
+| `/shop reload` | reload config and caches |
+| `/shop admingui [shops\|trades\|stats]` | admin menus (players only) |
 
-**Aliases**: `/barter`, `/shops`
-
-### Administrative Commands
-
-| Command | Permission | Description | Example |
-|---------|-----------|-------------|---------|
-| `/shop admin` | `bartershops.admin` | Display admin help | `/shop admin` |
-| `/shop admin inspect <id>` | `bartershops.admin.inspect` | Inspect any shop | `/shop admin inspect 10` |
-| `/shop admin clear <id>` | `bartershops.admin.clear` | Clear shop inventory | `/shop admin clear 10` |
-| `/shop admin reload` | `bartershops.admin.reload` | Reload configuration | `/shop admin reload` |
-| `/shop trade <player> <shopId> [qty]` | `bartershops.admin.trade` | Force a trade from a shop to a player, bypassing payment | `/shop trade Alice 5 2` |
-| `/shop reload` | `bartershops.reload` | Reload configuration | `/shop reload` |
+`/shop inspect` is **not** a staff command. It sets the player's own preferences for the sneak +
+right-click info view.
 
 ---
 
-## Database Management
+## Shop Modes: Stackable, Exact, Bin
 
-### Database Tables
+Since 1.1.51 (#2845) a shop has one of three inventory modes. Players see the same rules in the
+[user guide](user-guide.md#inventory-types).
 
-BarterShops creates the following tables:
+| Mode | Sells | Chest accepts | Board sign |
+|------|-------|---------------|------------|
+| **Stackable** | the configured item, in the configured amount | the offering type and the payment types | item and price |
+| **Exact** | one exact copy of the configured item (same name, enchantments, damage, contents) | only exact copies (`ExactItemRule`) | item name and price; "Out of stock" when no copy is left |
+| **Bin** | any item in the chest at one price; the customer picks it | any single-piece item (`UnstackableItemOnlyRule`) | "Any item" / "(pick one)" and price |
 
-#### `bartershops_shops`
+### Which items are single pieces (the hat rule)
 
-Stores shop configuration and metadata.
+`ShopItemRules.isShopUnique()` treats an item as a single piece when its max stack size is 1, **or**
+it has custom model data, an item model, a custom name or lore. A hat (a carved pumpkin with a model,
+a name and lore) therefore goes to an Exact or Bin shop and keeps all its data, although the plain
+item type stacks. The item itself is not changed. Slot-space math still uses the real max stack
+size.
 
-| Column | Type | Description |
-|--------|------|-------------|
-| `shop_id` | INT AUTO_INCREMENT | Primary key |
-| `owner_uuid` | VARCHAR(36) | Shop owner UUID |
-| `shop_name` | VARCHAR(255) | Custom shop name |
-| `shop_type` | ENUM | BARTER, SELL, BUY, ADMIN |
-| `location_world` | VARCHAR(255) | Sign world name |
-| `location_x`, `_y`, `_z` | DOUBLE | Sign coordinates |
-| `chest_location_world` | VARCHAR(255) | Chest world name |
-| `chest_location_x`, `_y`, `_z` | DOUBLE | Chest coordinates |
-| `is_active` | BOOLEAN | Shop enabled status |
-| `created_at` | TIMESTAMP | Creation timestamp |
-| `last_modified` | TIMESTAMP | Last update timestamp |
-| `metadata` | TEXT (JSON) | Custom metadata |
+### How the mode locks
 
-#### `bartershops_trades` (Future)
+1. **Stackable or not** is decided by the first item the shop sees: the owner's first `[Setup]`
+   left-click with the offering (`BarterSign.configureStackableShop()`), or the first item put in
+   the chest (`InventoryValidationListener.handleTypeDetection()`). The shop stores
+   `shop_config_type_detected = true` and keeps the choice until the shop is deleted.
+2. **Exact or Bin**: the first `[Setup]` click with a single-piece item sets **Exact**. A left-click
+   with the same item again switches to **Bin**, and back. Chat confirms each switch. The value is
+   saved as `shop_config_nonstack_mode` (`EXACT` or `BIN`).
+3. **We Buy (BUY) shops are always Exact** for a single-piece item (#2823, 1.1.56). Buying "any
+   item" has no meaning, so `BarterSign.isExactShop()` returns true for every non-stacking BUY shop.
+   A second click with the same item does not switch to Bin; chat says
+   `A We Buy shop buys exact copies of <item> only. Bin is for selling.` The We Buy chest also
+   accepts the item the shop pays with.
+4. The TYPE screen shows the locked mode on line 4: `(Inv: STACK)`, `(Inv: EXACT)` or `(Inv: BIN)`.
+   Changing the shop type (BARTER, SELL, BUY) on the TYPE screen clears the payment configuration
+   but not the inventory mode.
 
-Stores trade transaction history.
+### Reading the mode with `/shop debug info`
 
-| Column | Type | Description |
-|--------|------|-------------|
-| `trade_id` | INT AUTO_INCREMENT | Primary key |
-| `shop_id` | INT | Foreign key to shops |
-| `trader_uuid` | VARCHAR(36) | Trader UUID |
-| `trade_timestamp` | TIMESTAMP | When trade occurred |
-| `input_items` | TEXT (JSON) | Items given |
-| `output_items` | TEXT (JSON) | Items received |
-| `success` | BOOLEAN | Trade completion status |
+`/shop debug info <id>` prints every metadata key. The keys that set the mode:
 
-### Backup Procedures
+| Key | Meaning |
+|-----|---------|
+| `shop_config_is_stackable` | `true` = Stackable; `false` = Exact or Bin. A missing key reads as stackable. |
+| `shop_config_nonstack_mode` | `EXACT` or `BIN`. Missing on shops that never chose. |
+| `shop_config_type_detected` | `true` once the mode is locked |
+| `shop_config_offering`, `shop_config_price_item`, `shop_config_price_amount`, `shop_config_accepted_payments` | the configured items, stored as JSON with a full Bukkit copy (`b64`) since 1.1.36, so potion data, stored enchantments, damage and PDC survive a restart |
 
-#### SQLite Backup
+### Shops made before 1.1.51
 
-```bash
-# Stop server
-# Copy database file
-cp plugins/BarterShops/data.db plugins/BarterShops/data.db.backup-$(date +%Y%m%d)
-# Restart server
-```
+A non-stacking shop saved before the modes existed has no `shop_config_nonstack_mode`. It reads as
+**Bin**: any single piece in the chest sells at the one price, picked by the customer. That was the
+original non-stackable behaviour. To make such a shop Exact, the owner enters `[Setup]` and
+left-clicks with the offering item. Exception: a pre-1.1.51 non-stacking **We Buy** shop is Exact in
+game (rule 3 above).
 
-#### MySQL Backup
+### The Bin picker
 
-```bash
-# Dump database
-mysqldump -u bartershops_user -p bartershops > bartershops_backup_$(date +%Y%m%d).sql
+A customer left-clicks a Bin shop's sign with the payment (`SignInteraction.processNonStackableTrade()`).
+The plugin first checks that the customer has the full payment. It then opens `BinPickerGUI`, titled
+"Pick an item": 45 items to a page, arrows in slots 45 and 53 for more pages, and the price on a gold
+nugget in slot 49. The menu shows copies; every click is cancelled, so nothing can be taken from it.
+Items that match the payment are left out, because payments land in the same chest. A click on an
+item closes the menu and opens the normal confirm menu for that one item. When the stock changed in
+between, the trade engine refuses it ("Out of stock"). Closing the picker without a click does
+nothing.
 
-# Restore from backup
-mysql -u bartershops_user -p bartershops < bartershops_backup_20260201.sql
-```
+### Clearing a shop from the cache: `/shop debug remove`
 
-### Migration Between Databases
+Since 1.1.56 (#2824), `/shop debug remove <id>` does the same clean-up as the owner's delete on the
+sign: it removes the shop from the sign cache and the container guard, sets the sign block to air,
+and deletes the record. Before 1.1.56 it deleted only the record, so a new shop on the same block
+took over the old settings until a restart. The cache clean-up runs only when the sign's world is
+loaded; when it is not, only the record is deleted.
 
-#### SQLite to MySQL
+---
 
-1. **Export SQLite data** (manual extraction or custom script)
-2. **Configure MySQL** in config.yml
-3. **Restart server** - tables auto-created
-4. **Import data** to MySQL tables
-5. **Verify** shop data integrity
+## Database
 
-#### MySQL to SQLite
+Table names with the default prefix `barter_` (`src/main/resources/schema/mysql_schema.sql`):
 
-1. **Export MySQL data**
-   ```sql
-   SELECT * FROM bartershops_shops INTO OUTFILE '/tmp/shops.csv';
-   ```
-2. **Configure SQLite** in config.yml
-3. **Restart server** - database auto-created
-4. **Import data** using SQLite import tools
+| Table | Holds |
+|-------|-------|
+| `barter_shops` | one row per shop: owner, name, type (`BARTER`, `SELL`, `BUY`), sign and chest location, group, active flag, timestamps |
+| `barter_shop_metadata` | key/value rows per shop (`shop_id`, `meta_key`, `meta_value`); the `shop_config_*` keys above live here |
+| `barter_trade_items` | what a shop offers or accepts |
+| `barter_trade_records` | completed transactions |
+| `barter_trade_records_archive` | archived transactions (see `retention`) |
+| `barter_shop_ratings` | ratings and reviews |
+| `barter_shop_groups`, `barter_shop_group_members` | shop groups and co-owners |
+
+`barter_trade_records.trade_source` records how a trade started, for example `ADMIN_OVERRIDE` for
+`/shop trade`. Rows written before that column existed have `UNKNOWN`.
+
+### Backups
+
+- **SQLite**: stop the server, copy `plugins/BarterShops/data.db`, start the server.
+- **MySQL**: `mysqldump` the database. Do not put the password on the command line in a shared
+  shell history.
 
 ---
 
 ## Administrative Tools
 
-### Shop Inspection
-
-View detailed information about any shop, including non-owned shops:
+### Looking at one shop
 
 ```
-/shop admin inspect <shop_id>
+/shop debug info <id>
 ```
 
-**Output**:
-```
-Shop #10: Alice's Emerald Exchange
-Type: BARTER
-Owner: Alice (UUID: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)
-Status: Active
-Sign Location: world (123, 64, -456)
-Chest Location: world (123, 63, -456)
-Created: 2026-01-20 10:00:00
-Last Modified: 2026-01-25 14:30:00
+Prints name, owner UUID, type, active flag, sign and chest location, group, created time, and every
+metadata key in name order. It reads the database, so it works for a shop whose chunk is not loaded.
 
-Trade Configuration:
-Offering: 32x Emerald
-Requesting: 1x Diamond
-
-Metadata:
-{
-  "custom_field": "example_value"
-}
-```
-
-### Clearing Shop Inventories
-
-Remove all items from a shop's chest (for cleanup or policy enforcement):
+### Clearing a shop's chest
 
 ```
-/shop admin clear <shop_id>
+/shop clear <id|x,y,z|world,x,y,z>
 ```
 
-**Warning**: This permanently removes items. Use with caution.
+Empties the container. **This cannot be undone.** The sign chunk must be loaded.
 
-**Use Cases**:
-- Removing abandoned shops
-- Enforcing item ban policies
-- Cleaning up exploited shops
+### Removing a shop
 
-### Configuration Reloading
+| Command | Removes |
+|---------|---------|
+| `/shop remove <id> --confirm` | cache entry, container guard, sign block, DB record. Needs the sign registered and its chunk loaded. |
+| `/shop debug remove <id>` | DB record; also the cache entry, guard and sign block when the world is loaded. Use it for a record with no registered sign. |
+| `/shop admin cleanup confirm` | nothing is deleted; orphaned shops are **deactivated** |
 
-Reload config.yml without server restart:
+The chest and its items stay in every case.
 
-```
-/shop admin reload
-```
-or
-```
-/shop reload
-```
+### Reloading
 
-**What reloads**:
-- Log level settings
-- Message templates
-- Sign display formats
+`/shop reload` reloads `config.yml`, the database pool (same backend only), the economy settings, the
+enabled shop and sign types, the sign cache and the templates. When the database cannot be read it
+keeps the shops in memory (#2119). It does not change: the storage backend, the retention scheduler,
+permissions.
 
-**What does NOT reload**:
-- Database connection settings (requires restart)
-- Permission configurations (managed by permission plugin)
-- Retention scheduler (requires restart to apply new `active-days` or `enabled` changes)
+`/shop admin reload` is an older, smaller path: config plus `SignManager.loadSignsFromDatabase()`.
+Prefer `/shop reload`.
 
-### Force-Executing a Trade (`/shop trade`)
+### Force-executing a trade
 
-Execute a trade from a specific shop to a player without requiring the player to interact with the sign. Payment is bypassed entirely. Recorded as `ADMIN_OVERRIDE` in trade history.
-
-**Usage** (in-game or console):
 ```
 /shop trade <player> <shopId> [qty]
 ```
 
-| Argument | Required | Description |
-|----------|----------|-------------|
-| `<player>` | Yes | Online player name. Player must be online. |
-| `<shopId>` | Yes | Numeric shop ID (from `/shop info` or `/shop list`). |
-| `[qty]` | No | Item quantity. Must be a positive multiple of the shop's base offering amount. Defaults to base amount. |
-
-**Examples**:
-```
-/shop trade Alice 5
-/shop trade Bob 12 4
-```
-
-**Console example**:
-```
-> shop trade Alice 5 2
-[OK] Traded 2x EMERALD from shop #5 to Alice (txId: abc123)
-```
-
-**Failure conditions** (clear error returned to sender):
-- Player is offline
-- Shop ID does not exist or shop is inactive
-- Qty is not a positive multiple of base offering amount
-- Shop is out of stock (non-admin shops only)
-
-**Use cases**:
-- Reimbursing players after a failed trade
-- Automated test flows from console
-- Event rewards distribution
-
-### Trade Archival & Retention
-
-BarterShops automatically archives trade records older than `retention.active-days` (default: 30 days). This keeps the active `barter_trade_records` table small and queries fast.
-
-**How it works**:
-1. On server startup, RetentionManager starts (5-minute delay to avoid load spikes)
-2. Every 24 hours, records with `completed_at < NOW() - active-days` are archived
-3. Records are moved (INSERT-SELECT + DELETE) from `barter_trade_records` to `barter_trade_records_archive`
-4. The archive table is retained indefinitely
-
-**Trade history fields** (both active and archive tables):
-
-| Column | Description |
-|--------|-------------|
-| `transaction_id` | UUID of the transaction |
-| `shop_id` | Shop that executed the trade |
-| `buyer_uuid` / `seller_uuid` | Player UUIDs involved |
-| `item_stack_data` | Serialized item (TYPE:amount format) |
-| `quantity` | Item count traded |
-| `currency_material` / `price_paid` | Currency info (SELL/BUY shops) |
-| `status` | COMPLETED, CANCELLED, FAILED, PENDING, REFUNDED |
-| `trade_source` | How trade was initiated: `INSTANT_PURCHASE`, `GUI_CONFIRMATION`, `DEPOSIT_EXCHANGE`, `WITHDRAWAL_EXCHANGE`, `ADMIN_OVERRIDE` |
-| `completed_at` | Timestamp of transaction |
-
-**Archive backfill note**: Records created before v1.0.27 have `trade_source = 'UNKNOWN'` (migration default).
+Gives items from a shop to an online player. No payment is taken. The trade is recorded with
+`trade_source = ADMIN_OVERRIDE`. `qty` must be a positive multiple of the shop's base offering
+amount and defaults to it. Use it to reimburse a failed trade or to hand out event rewards.
 
 ---
 
 ## Troubleshooting
 
-### Plugin Won't Load
+### A player cannot make a shop
 
-**Symptoms**:
-- "BarterShops has been loaded" not in console
-- Commands don't work
+- "You don't have permission to create shops.": grant `bartershops.create`.
+- "Shops can only be made on a chest or barrel.": shulker boxes, droppers and other containers are
+  refused.
+- "That container already belongs to a shop.": one container, one shop.
+- `/shop create` answers "/shop create does not create shops.": correct behaviour. Shops are made
+  only with a `[barter]` sign.
 
-**Solutions**:
-1. Check Java version: `java -version` (must be 17+)
-2. Verify plugin.yml is intact (corrupted JAR)
-3. Check for dependency conflicts
-4. Review startup logs for errors
+### A player cannot trade
 
----
+- They must be in Survival mode and hold `bartershops.use` (or `bartershops.create`).
+- Trading is a **left-click** with the payment in the main hand. Right-click only shows the next
+  payment option on a Barter shop with several options.
+- Owners and co-owners cannot trade at their own shop.
+- The sign flashes the reason: "Hold payment item", "Need: <n> <item>", "Out of stock",
+  "Not configured", "Temporarily unavailable" (database fallback mode).
 
-### Database Connection Errors
+### A non-stacking shop sells the wrong item, or nothing
 
-**MySQL Connection Failed**:
-```
-[ERROR] [BarterShops] Failed to connect to MySQL database
-```
+Read the mode with `/shop debug info <id>` (see [Shop Modes](#shop-modes-stackable-exact-bin)). A
+shop with no `shop_config_nonstack_mode` is a Bin. An Exact shop sells only exact copies; a plain
+sword does not fill a "Raven Blade" shop.
 
-**Solutions**:
-1. Verify MySQL server is running
-2. Check credentials in config.yml
-3. Test connection manually:
-   ```bash
-   mysql -h localhost -u bartershops_user -p bartershops
-   ```
-4. Check firewall rules
-5. Verify user permissions in MySQL
+### Shops missing after a restart
 
----
-
-### Shops Not Persisting
-
-**Symptoms**:
-- Shops disappear after server restart
-- "/shop list" shows no shops after restart
-
-**Solutions**:
-1. Check database write permissions
-2. Verify database file location (SQLite)
-3. Check for errors during shutdown in console
-4. Ensure plugin has time to save data before forced stop
-
----
-
-### Permission Issues
-
-**Players Can't Create Shops**:
-- Verify `bartershops.create` permission
-- Check permission plugin (LuckPerms, PEX) configuration
-- Test with OP player to rule out permission system
-
-**Commands Not Working**:
-- Ensure aliases aren't conflicting with other plugins
-- Check command registration in console logs
-- Verify plugin loaded before attempting commands
-
----
-
-### Performance Issues
-
-**High CPU Usage**:
-- Check log level (set to WARNING in production)
-- Monitor database query performance
-- Consider MySQL for large servers (100+ shops)
-
-**Memory Leaks**:
-- Update to latest version
-- Report to developers with heap dump
+- `/shop debug` shows the database type and whether fallback mode is active.
+- `/shop admin cleanup` lists shops deferred because their world is not loaded.
 
 ---
 
 ## Integration
 
-### RVNKCore Integration
+### RVNKCore
 
-BarterShops can integrate with RVNKCore for enhanced features:
+Soft dependency. With `database.mode: shared` BarterShops uses RVNKCore's connection pool and fails
+without it. BarterShops registers its services, including `IShopService`, for other plugins.
 
-**Services Registered**:
-- `IShopService` - Shop management API for other plugins
+### Vault
 
-**Benefits**:
-- Centralized logging via LogManager
-- ServiceRegistry access for cross-plugin features
-- Shared database connection pooling (future)
+Needed for SELL and BUY shop types and for listing fees and trade taxes. Without a Vault economy the
+TYPE screen offers only BARTER.
 
-**Configuration**: Add RVNKCore.jar to plugins/ (soft dependency - optional)
+### WorldGuard and GriefPrevention
 
----
+Soft dependencies for region protection (`protection.provider: auto`). `/shop region status` shows
+the provider in use.
 
-### Vault Integration (Future)
+### PlaceholderAPI
 
-For economy-based shop types (SELL/BUY):
-
-1. Install Vault plugin
-2. Install economy plugin (EssentialsX, etc.)
-3. Enable SELL/BUY shop types in BarterShops
+Not implemented in 1.1.56.
 
 ---
 
-### PlaceholderAPI Integration (Future)
-
-Planned placeholders:
-- `%bartershops_shop_count%` - Total shops
-- `%bartershops_my_shops%` - Player's shop count
-- `%bartershops_nearby_count%` - Shops within radius
-
----
-
-## API for Developers
-
-See [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for:
-- IShopService API usage
-- Custom shop type development
-- Event listener reference
-- Database repository patterns
-
----
-
-## Support and Resources
-
-- **Plugin Documentation**: `plugins/BarterShops/docs/`
-- **GitHub Repository**: [fourz/BarterShops](https://github.com/fourz/BarterShops)
-- **Issue Tracker**: Report bugs and feature requests on GitHub
-- **Community Discord**: [Ravenkraft Network](https://discord.gg/ravenkraft) (if available)
-
----
-
-**For player documentation, see [USER_GUIDE.md](USER_GUIDE.md)**
-**For developer documentation, see [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md)**
+**Player documentation**: [user-guide.md](user-guide.md) · **Commands**: [api/commands.md](api/commands.md) · **Developers**: [developer-guide.md](developer-guide.md)

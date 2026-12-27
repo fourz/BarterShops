@@ -47,12 +47,13 @@ BarterShops enables player-to-player trading without currency (barter mode) or w
 ### Requirements
 
 To create a barter shop, you need:
-- **Permission**: `bartershops.create` (default: all players)
+- **Permission**: `bartershops.create` to make and set up a shop. To trade at other players' shops
+  you need `bartershops.use`. Both nodes are `default: false` in `plugin.yml`, so the server grants
+  them; ask staff if a sign answers "You don't have permission to create shops."
 - **Materials**:
-  - 1 chest (to store traded items)
-  - 1 sign (any sign type: oak, birch, spruce, etc.)
+  - 1 chest or barrel (to store traded items)
+  - 1 sign (any wood type)
   - Items to trade
-- **Optional**: Economy balance for listing fees (if enabled)
 
 ---
 
@@ -68,48 +69,62 @@ To create a barter shop, you need:
 
 ### Step 2: Create the Shop Sign
 
-**Method 1 - Command**:
-1. Look at a sign within 5 blocks
-2. Run: `/shop create <shop_name>`
-3. Example: `/shop create Derek's Trading Post`
+A shop is made only with a sign. There is no command that makes one.
 
-**Method 2 - Manual**:
-1. Place a sign near your chest
-2. Write `[barter]` on the first line
-3. The plugin will automatically convert it
+1. Put a sign **on the side of** your chest (a wall sign binds the chest behind it), or **on top
+   of** it (a standing sign binds the chest below it).
+2. Write `[barter]` on the first line (upper or lower case).
+3. Chat says **"Shop created!"** and the sign changes to `[Setup]`.
 
-**Listing Fees**: If economy is enabled, you'll be charged a creation fee:
-- Barter shops: 100 coins (default)
-- Currency shops: 500 coins (default)
-- Check fees with `/shop fee list`
+`/shop create` does not make a shop. It only answers "/shop create does not create shops." and
+repeats the steps above.
 
-### Step 3: Place Items in Chest
+If the sign is refused, chat says why: "Shops can only be made on a chest or barrel.",
+"That container already belongs to a shop.", "No container found! Place sign on a chest." or
+"Invalid location! Place sign on or above a chest."
 
-After creating the sign, it enters **SETUP mode**. The sign will display:
+**Listing fees**: `/shop fee list` shows a fee schedule, but 1.1.56 does not charge a fee when you
+make a shop.
+
+### Step 3: Set What You Sell
+
+The new sign is in **SETUP mode**:
 ```
 [Setup]
-L-Click to set
-item for trade
+L-Click with
+item to set
+offering
 ```
 
-1. **Place an item** in the attached chest
-   - **Stackable item** (like dirt, diamond): Creates a stackable shop
-   - **Unstackable item** (like enchanted sword): Creates a non-stackable shop
-2. The plugin automatically detects the shop type from the first item
-3. **Sign updates** with type-specific setup message
+1. **Hold the item you want to sell**, in the amount for one trade (for example 16 oak logs).
+2. **Left-click the sign.** Chat says "+ Offering set: 16x Oak Log".
+3. The item locks the shop's inventory type (see [Inventory Types](#inventory-types)). A stackable
+   item makes a stackable shop. A non-stacking item makes an Exact shop; click again with the same
+   item to make it a Bin.
 
-### Step 4: Configure the Trade (Price)
+Putting the first item in the chest also locks the inventory type, but it does **not** set the
+offering. You still need the left-click in step 3.
 
-1. **Hold the payment item** (what customers must give you)
-   - Example: 5 emeralds, 10 diamonds, 1 gold bar
-2. **Left-click the sign** while holding the payment item
-3. Your trade is now configured!
+### Step 4: Set the Price
 
-### Step 5: Activate Your Shop
+1. **Hold the payment item** (what customers must give you), in the amount you want per trade.
+   - Example: 3 diamonds
+2. **Left-click the sign** again.
+   - **Barter** shop: each left-click adds that item as a payment option, or adds the held amount to
+     it. Sneak + left-click lowers it, and removes it at zero. A shop can accept several payments.
+   - **Sell / We Buy** shop: the first left-click sets the currency item at a price of 1. Later
+     clicks with the same item add the held amount; sneak + left-click lowers it by the held amount.
+     A click with a different item changes the currency and resets the price to 1.
+3. The payment cannot be the same item as the offering; chat says so if you try.
 
-1. **Right-click the sign** to cycle to BOARD mode
-2. Sign displays your trade offering
-3. **Your shop is now open for business!**
+The sign goes back to the board 10 seconds after your last click. If that happens between step 3
+and step 4, right-click once to return to `[Setup]`.
+
+### Step 5: Open Your Shop
+
+1. Wait 10 seconds, or right-click until the sign shows the board (SETUP → TYPE → DELETE → BOARD).
+2. The sign shows your offer and price.
+3. Put stock in the chest. **Your shop is now open for business!**
 
 ### Understanding Shop Types
 
@@ -195,21 +210,33 @@ For detailed technical information about sign modes, type detection, and the int
 
 ### How to Trade
 
-1. **Find a shop** using `/shop nearby [radius]`
-2. **Right-click the shop sign** to open the trade interface
-3. **Review the trade**:
-   - What the shop owner wants (input)
-   - What you'll receive (output)
-   - Shop ratings and reviews
-4. **Confirm the trade** in the GUI interface
-5. Items are automatically exchanged
+1. **Find a shop** using `/shop nearby [radius]`.
+2. **Hold the payment** in your main hand:
+   - **Barter** shop: one of the payment items the sign shows.
+   - **Sell** shop: the price item.
+   - **We Buy** shop: the item the shop buys (the shop pays you).
+3. **Left-click the sign.** Left-click is the trade click.
+   - **Stackable** shop: the trade happens at once. (A player whose auto-exchange preference is
+     off gets a confirm menu; the default is on.)
+   - **Exact** shop: a confirm menu opens; confirm to trade.
+   - **Bin** shop: a menu shows the items in stock; click one, then confirm.
+   - **We Buy** shop: the sale happens at once.
+
+Right-click does **not** trade. On a Barter shop with more than one payment option, right-click
+shows the next option. Sneak + right-click shows the shop's details in chat; sneak + right-click
+again turns them off.
+
+When something is missing, the sign shows it for a moment: "Hold payment item", "Need: 3 Diamond",
+"Out of stock", "Not configured".
 
 ### Trade Requirements
 
 To complete a trade, you must:
-- Have the required items in your inventory
+- Be in **Survival** mode. Owners and co-owners cannot trade at their own shop.
+- Hold `bartershops.use` (or `bartershops.create`). Without it the sign answers
+  "Permission needed for access to BarterShops".
+- Have the full payment in your inventory
 - Have enough inventory space to receive items
-- Be within interaction range of the shop
 - Meet economy requirements (if applicable)
 
 ### Trade Taxes
@@ -454,8 +481,10 @@ Owner: PlayerName
 ### List Your Shops
 
 ```
-/shop list
+/shop list <your name> [page]
 ```
+
+`/shop list` with no name lists every shop on the server, 10 per page.
 
 **Shows:**
 - Shop ID
@@ -503,16 +532,18 @@ Owner: PlayerName
 ### Remove a Shop
 
 ```
-/shop remove <shopId>
+/shop remove <shopId>              # shows the shop and asks you to confirm
+/shop remove <shopId> --confirm    # removes it
 ```
 
 **What happens:**
 1. Shop sign is removed
 2. Shop data is deleted
 3. Chest remains (items preserved)
-4. Region protection is removed
 
-**Warning**: This action cannot be undone. Empty your chest first!
+You can also delete a shop on the sign: right-click to the DELETE screen, then left-click twice.
+
+**Warning**: This action cannot be undone.
 
 ---
 
@@ -561,23 +592,28 @@ BarterShops keeps you informed about your shop activity!
 
 ### Player Commands
 
+Full reference, with console support and staff commands: [api/commands.md](api/commands.md).
+`bartershops.admin` also passes every check below.
+
 | Command | Description | Permission |
 |---------|-------------|------------|
-| `/shop create <name>` | Create a shop at sign you're looking at | `bartershops.create` |
-| `/shop list` | List all your shops | `bartershops.list` |
-| `/shop info <shopId>` | View shop details | Default |
-| `/shop remove <shopId>` | Delete a shop | Default |
-| `/shop nearby [radius]` | Find shops near you | `bartershops.nearby` |
-| `/shop rate <shopId> <1-5> [review]` | Rate a shop | Default |
-| `/shop reviews <shopId>` | View shop reviews | Default |
-| `/shop stats [player\|server]` | View statistics | `bartershops.stats` |
-| `/shop template <action> [args]` | Manage templates | `bartershops.template` |
-| `/shop notifications <channel> <on\|off>` | Manage notifications | `bartershops.notifications` |
-| `/shop fee list` | View listing fees | `bartershops.economy.fee` |
-| `/shop tax info` | View tax information | `bartershops.economy.tax` |
-| `/shop tax calculate <amount>` | Calculate tax | `bartershops.economy.tax` |
-| `/shop region status` | Protection system status | `bartershops.region.status` |
-| `/shop region info` | Check protection | `bartershops.region.info` |
+| `/shop create` | Explains how to make a shop with a `[barter]` sign. It does not make one. | `bartershops.create` |
+| `/shop list [player] [page]` | List all shops, or one player's shops | `bartershops.use` |
+| `/shop info <id\|username>` | View shop details | `bartershops.use` |
+| `/shop remove <id> [--confirm]` | Delete a shop you own | `bartershops.create` |
+| `/shop nearby [radius]` | Find shops near you (default 50, max 200) | `bartershops.use` |
+| `/shop rate <shopId> <1-5> [review]` | Rate a shop | `bartershops.use` |
+| `/shop reviews <shopId>` | View shop reviews | `bartershops.use` |
+| `/shop history <shopId> [page]` | View a shop's trade history | `bartershops.use` |
+| `/shop stats` | Your statistics (other players and `server` need `bartershops.admin`) | `bartershops.create` |
+| `/shop template <action> [args]` | Manage templates | `bartershops.create` |
+| `/shop notifications [on\|off\|toggle <type>]` | Manage notifications | `bartershops.create` |
+| `/shop inspect [toggle\|format\|own]` | Settings for the sneak + right-click shop info | none |
+| `/shop fee list` | View listing fees | `bartershops.economy.fee` or `bartershops.create` |
+| `/shop tax info` | View tax information | `bartershops.economy.tax` or `bartershops.create` |
+| `/shop tax calculate <amount>` | Calculate tax | `bartershops.economy.tax` or `bartershops.create` |
+| `/shop region status` | Protection system status | `bartershops.create` |
+| `/shop region info` | Check protection | `bartershops.create` |
 
 ### Command Aliases
 
