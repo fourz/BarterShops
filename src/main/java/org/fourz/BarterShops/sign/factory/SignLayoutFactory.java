@@ -37,7 +37,7 @@ public class SignLayoutFactory {
      * Format: [Shop Type]
      *         L-Click to cycle
      *         Type: BARTER
-     *         (Inv: STACK|UNIQ) if type detected, else empty
+     *         (Inv: STACK|EXACT|BIN) if type detected, else empty
      *
      * @param barterSign The barter sign
      * @return 4-line sign layout
@@ -47,8 +47,10 @@ public class SignLayoutFactory {
         layout[0] = "\u00a7e[Shop Type]";
         layout[1] = "\u00a7eL-Click to cycle";
         layout[2] = "\u00a7bType: " + barterSign.getType().name();
+        // #2845: name the shop mode, not the old stackable flag ("UNIQ" for both exact and bin)
         layout[3] = barterSign.isTypeDetected()
-                ? "\u00a76(Inv: " + (barterSign.getShopStackableMode() ? "STACK" : "UNIQ") + ")"
+                ? "\u00a76(Inv: " + (barterSign.getShopStackableMode() ? "STACK"
+                        : barterSign.isExactShop() ? "EXACT" : "BIN") + ")"
                 : "";
         return layout;
     }
