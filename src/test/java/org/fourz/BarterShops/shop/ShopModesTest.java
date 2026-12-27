@@ -142,4 +142,28 @@ class ShopModesTest {
         assertFalse(logs.isExactShop());
         assertFalse(logs.isBinShop());
     }
+
+    @Test
+    @DisplayName("[Shop Type] screen names the mode: STACK, EXACT or BIN, never UNIQ")
+    void typeScreenLabel() {
+        ItemStack sword = item(Material.DIAMOND_SWORD, 1, null);
+        when(sword.clone()).thenReturn(sword);
+        java.util.function.Function<BarterSign, String> line3 = b -> {
+            b.setTypeDetected(true);
+            return org.fourz.BarterShops.sign.factory.SignLayoutFactory.createTypeLayout(b)[3];
+        };
+        BarterSign exact = new BarterSign.Builder().id("e").owner(java.util.UUID.randomUUID())
+                .type(org.fourz.BarterShops.sign.SignType.BARTER).build();
+        exact.configureStackableShop(sword, 1); exact.setStackable(false); exact.setNonStackMode(NonStackMode.EXACT);
+        BarterSign bin = new BarterSign.Builder().id("b").owner(java.util.UUID.randomUUID())
+                .type(org.fourz.BarterShops.sign.SignType.BARTER).build();
+        bin.configureStackableShop(sword, 1); bin.setStackable(false); bin.setNonStackMode(NonStackMode.BIN);
+        BarterSign stack = new BarterSign.Builder().id("s").owner(java.util.UUID.randomUUID())
+                .type(org.fourz.BarterShops.sign.SignType.BARTER).build();
+        stack.setStackable(true);
+        assertTrue(line3.apply(exact).contains("EXACT"));
+        assertTrue(line3.apply(bin).contains("BIN"));
+        assertTrue(line3.apply(stack).contains("STACK"));
+        for (BarterSign b : new BarterSign[] {exact, bin, stack}) assertFalse(line3.apply(b).contains("UNIQ"));
+    }
 }
