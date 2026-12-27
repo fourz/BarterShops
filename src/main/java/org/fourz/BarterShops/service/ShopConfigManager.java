@@ -81,6 +81,9 @@ public class ShopConfigManager {
 
                     // lockedItemType no longer persisted - multi-type derived from offering + payments
 
+                    if (!barterSign.isStackable() && barterSign.getStoredNonStackMode() != null) {
+                        builder.nonStackMode(barterSign.getStoredNonStackMode().name());
+                    }
                     builder.isStackable(barterSign.isStackable())
                            .typeDetected(barterSign.isTypeDetected())
                            .isAdminShop(barterSign.isAdmin());
@@ -135,6 +138,8 @@ public class ShopConfigManager {
         barterSign.setStackable(dto.isStackable());
         barterSign.setTypeDetected(dto.isTypeDetected());
         barterSign.setAdmin(dto.isAdminShop());
+        // #2845: no stored mode = BIN (non-stacking shops saved before the modes are bins)
+        barterSign.setNonStackMode(org.fourz.BarterShops.shop.NonStackMode.parse(dto.getNonStackMode()));
 
         // lockedItemType no longer loaded - multi-type derived from offering + payments at runtime
 

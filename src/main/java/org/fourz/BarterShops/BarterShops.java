@@ -51,6 +51,7 @@ public class BarterShops extends JavaPlugin {
     private ShopManager shopManager;
     private TradeEngine tradeEngine;
     private TradeConfirmationGUI tradeConfirmationGUI;
+    private org.fourz.BarterShops.trade.BinPickerGUI binPickerGUI;  // #2845
     private NotificationManager notificationManager;
     private TemplateManager templateManager;
     private ProtectionManager protectionManager;
@@ -128,6 +129,7 @@ public class BarterShops extends JavaPlugin {
         this.shopManager = new ShopManager(this);
         this.tradeEngine = new TradeEngine(this);
         this.tradeConfirmationGUI = new TradeConfirmationGUI(this);
+        this.binPickerGUI = new org.fourz.BarterShops.trade.BinPickerGUI(this);
 
         // Initialize ownership service (centralized shop ownership management)
         this.ownershipService = new org.fourz.BarterShops.service.impl.ShopOwnershipServiceImpl(this);
@@ -605,6 +607,10 @@ public class BarterShops extends JavaPlugin {
         });
 
         cleanupManager("tradeGUI", () -> {
+            if (binPickerGUI != null) {
+                binPickerGUI.shutdown();
+                binPickerGUI = null;
+            }
             if (tradeConfirmationGUI != null) {
                 tradeConfirmationGUI.shutdown();
                 tradeConfirmationGUI = null;
@@ -700,6 +706,10 @@ public class BarterShops extends JavaPlugin {
 
     public TradeConfirmationGUI getTradeConfirmationGUI() {
         return tradeConfirmationGUI;
+    }
+
+    public org.fourz.BarterShops.trade.BinPickerGUI getBinPickerGUI() {
+        return binPickerGUI;
     }
 
     public NotificationManager getNotificationManager() {

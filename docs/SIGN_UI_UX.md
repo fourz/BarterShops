@@ -256,8 +256,9 @@ Periodic validation task (every 5 ticks)
          │    ├─→ Stackable → Lock as STACKABLE shop
          │    │              Store item.getType() as locked type
          │    │
-         │    └─→ Unstackable → Lock as NON-STACKABLE shop
-         │                      Any unstackable item allowed
+         │    └─→ Non-stacking → Lock as NON-STACKABLE shop
+         │                      Bin until the owner picks an offer in [Setup]
+         │                      (then Exact; click the offer again to toggle)
          │
          └─→ Type LOCKED, cannot be changed
              Can only delete/recreate to change type
@@ -509,4 +510,16 @@ This implementation is derived from BarterSignsPlus but with modern enhancements
 | Phase 8.5 | v1.0.x | Feb 12 2026 | 1 payment per page rendering — `renderPaginatedPayment()` in `BoardModeRenderer`; summary page (index 0) + N payment pages; page indicator `§6page N of M` on line 3 |
 | Phase 9 | v1.0.x | Feb 13 2026 | Offering name wrapping — `displayOfferingWithWrapping()` in `SignRenderUtil`; names >15 chars word-split across two lines via `computeNameSplit()` |
 | Phases 10–13 | v1.0.x | Feb 13 2026 | Dual-wrap mode — `displayDualWrapMode()` in `SignRenderUtil`; when both offering AND payment exceed 15 chars, `[Barter]` header removed and all 4 sign lines used; payment wrapping via `displayPaymentWithWrapping()` |
+
+## Non-stacking shop modes (#2845, 1.1.51)
+
+Non-stacking = max stack 1, or a custom model, custom name or lore (`ShopItemRules`).
+
+| Mode | Chest rule | Board line for the offer | Customer left-click |
+|------|-----------|--------------------------|---------------------|
+| EXACT | `ExactItemRule` (isSimilar copies only) | the item name | confirm menu for one exact copy, or "Out of stock" |
+| BIN | `UnstackableItemOnlyRule` | "Any item" | `BinPickerGUI` (45 per page, arrows, price label), then the confirm menu for the picked item |
+
+Stored as metadata `shop_config_nonstack_mode` (`EXACT` / `BIN`); missing means BIN. In `[Setup]`,
+a second click with the offer toggles the mode.
 

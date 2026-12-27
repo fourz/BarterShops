@@ -69,7 +69,13 @@ public class BoardModeRenderer implements ISignModeRenderer {
 
         int offeringStartLine = isSinglePaymentBarter ? 0 : 1;
         boolean offeringWrapped = false;
-        if (offering != null) {
+        if (offering != null && barterSign.isBinShop()) {
+            // A bin sells any item from the chest; naming the setup item would mislead (#2845).
+            // The next line is written too: on a single-payment Barter sign nothing else writes it,
+            // so the previous screen's text ("L-Click to cycle") stayed (Event, 2026-12-27).
+            side.setLine(offeringStartLine, "Any item");
+            side.setLine(offeringStartLine + 1, "\u00a77(pick one)");
+        } else if (offering != null) {
             offeringWrapped = SignRenderUtil.displayOfferingWithWrapping(side, offering, offeringStartLine);
         }
 
@@ -185,7 +191,13 @@ public class BoardModeRenderer implements ISignModeRenderer {
 
         int offeringStartLine = isSinglePaymentBarter ? 0 : 1;
         boolean offeringWrapped = false;
-        if (offering != null) {
+        if (offering != null && barterSign.isBinShop()) {
+            // A bin sells any item from the chest; naming the setup item would mislead (#2845).
+            // The next line is written too: on a single-payment Barter sign nothing else writes it,
+            // so the previous screen's text ("L-Click to cycle") stayed (Event, 2026-12-27).
+            side.setLine(offeringStartLine, "Any item");
+            side.setLine(offeringStartLine + 1, "\u00a77(pick one)");
+        } else if (offering != null) {
             offeringWrapped = SignRenderUtil.displayOfferingWithWrapping(side, offering, offeringStartLine);
         }
 
