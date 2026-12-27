@@ -83,187 +83,193 @@ public class SignInteraction {
 
         switch (barterSign.getMode()) {
             case SETUP -> {
-                // Multi-step configuration flow
-                ItemStack itemInHand = event.getItem();
-                if (itemInHand == null || itemInHand.getType().isAir()) {
-                    player.sendMessage(ChatColor.YELLOW + "Hold an item when clicking");
-                    break;
-                }
-
-                // Step 1: Set offering item
-                if (barterSign.getItemOffering() == null) {
-                    logger.info("[OFFERING] Setting to " + itemInHand.getType() + " (qty=" + itemInHand.getAmount() + ")");
-                    barterSign.configureStackableShop(itemInHand, itemInHand.getAmount());
-                    if (!barterSign.isStackable()) {
-                        // A new non-stacking offer starts as EXACT; clicking it again makes a bin (#2845)
-                        barterSign.setNonStackMode(org.fourz.BarterShops.shop.NonStackMode.EXACT);
-                    }
-
-                    // UNIFIED: Refresh sign state (updates rules + displays sign immediately)
-                    refreshSignState(sign, barterSign);
-
-                    int ruleCount = barterSign.getShopContainerWrapper() != null ? barterSign.getShopContainerWrapper().getValidationRules().size() : 0;
-                    logger.info("[VALIDATION] Sign state refreshed - Container has " + ruleCount + " RULES");
-                    player.sendMessage(ChatColor.GREEN + "+ Offering set: " + itemInHand.getAmount() + "x " + formatItemName(itemInHand));
-                    if (!barterSign.isStackable()) {
-                        player.sendMessage(ChatColor.AQUA + "Exact item: only copies of this item sell.");
-                        player.sendMessage(ChatColor.GRAY + "Click again with it to make a Bin (any item, one price).");
-                    }
-                    player.sendMessage(ChatColor.GRAY + "Now set payment/price");
-
-                    // Save configuration to database
-                    if (barterSign.getShopId() > 0) {
-                        plugin.getSignManager().saveSignConfiguration(barterSign);
-                    }
-                }
-                // Step 2: Configure payment (type-dependent)
-                else {
-                    // A payment identical to the offering makes a shop that trades an item for
-                    // itself, and the chest cannot tell stock from payment. Refuse it; shift-click
-                    // removal stays open so an existing bad option can still be taken off.
-                    if (!player.isSneaking() && barterSign.getItemOffering().isSimilar(itemInHand)) {
-                        if (!barterSign.isStackable()) {
-                            // #2845: clicking the offer again switches a non-stacking shop between
-                            // EXACT (only copies of this item) and BIN (any item, one price).
-                            org.fourz.BarterShops.shop.NonStackMode next = barterSign.isExactShop()
-                                    ? org.fourz.BarterShops.shop.NonStackMode.BIN
-                                    : org.fourz.BarterShops.shop.NonStackMode.EXACT;
-                            barterSign.setNonStackMode(next);
-                            refreshSignState(sign, barterSign);
-                            if (next == org.fourz.BarterShops.shop.NonStackMode.BIN) {
-                                player.sendMessage(ChatColor.AQUA + "Bin: any item in the chest sells at one price; customers pick it.");
-                            } else {
-                                player.sendMessage(ChatColor.AQUA + "Exact item: only copies of "
-                                        + formatItemName(barterSign.getItemOffering()) + " sell.");
-                            }
-                            player.sendMessage(ChatColor.GRAY + "Click again with it to switch back.");
-                            if (barterSign.getShopId() > 0) {
-                                plugin.getSignManager().saveSignConfiguration(barterSign);
-                            }
-                            break;
-                        }
-                        player.sendMessage(ChatColor.RED + "x Payment can't be the same item as the offering ("
-                                + formatItemName(itemInHand) + ")");
+                // Every exit of this branch (including the early breaks: no item in hand, the
+                // same-item refusal, the Exact/Bin toggle) must re-arm the 10 s revert, which the
+                // owner's click cancelled above; otherwise the sign stays on [Setup] and customers
+                // cannot trade (found by the barter-modes bot run, 2026-12-27).
+                try {
+                    // Multi-step configuration flow
+                    ItemStack itemInHand = event.getItem();
+                    if (itemInHand == null || itemInHand.getType().isAir()) {
+                        player.sendMessage(ChatColor.YELLOW + "Hold an item when clicking");
                         break;
                     }
-                    SignType type = barterSign.getType();
 
-                    if (type == SignType.BARTER) {
-                        // BARTER: Add/update payment option
-                        if (player.isSneaking()) {
-                            // Shift+L-Click: Decrement payment amount, or remove if at/below 0
-                            int currentAmount = barterSign.getPaymentAmount(itemInHand);
-                            if (currentAmount <= 0) {
-                                player.sendMessage(ChatColor.YELLOW + "Not in payment list");
-                            } else {
-                                int step = itemInHand.getAmount();
-                                int newAmount = currentAmount - step;
-                                if (newAmount <= 0) {
-                                    // Decrement to zero: remove entirely
-                                    barterSign.removePaymentOption(itemInHand);
-                                    refreshSignState(sign, barterSign);
-                                    player.sendMessage(ChatColor.RED + "- Removed: " + formatItemName(itemInHand));
+                    // Step 1: Set offering item
+                    if (barterSign.getItemOffering() == null) {
+                        logger.info("[OFFERING] Setting to " + itemInHand.getType() + " (qty=" + itemInHand.getAmount() + ")");
+                        barterSign.configureStackableShop(itemInHand, itemInHand.getAmount());
+                        if (!barterSign.isStackable()) {
+                            // A new non-stacking offer starts as EXACT; clicking it again makes a bin (#2845)
+                            barterSign.setNonStackMode(org.fourz.BarterShops.shop.NonStackMode.EXACT);
+                        }
+
+                        // UNIFIED: Refresh sign state (updates rules + displays sign immediately)
+                        refreshSignState(sign, barterSign);
+
+                        int ruleCount = barterSign.getShopContainerWrapper() != null ? barterSign.getShopContainerWrapper().getValidationRules().size() : 0;
+                        logger.info("[VALIDATION] Sign state refreshed - Container has " + ruleCount + " RULES");
+                        player.sendMessage(ChatColor.GREEN + "+ Offering set: " + itemInHand.getAmount() + "x " + formatItemName(itemInHand));
+                        if (!barterSign.isStackable()) {
+                            player.sendMessage(ChatColor.AQUA + "Exact item: only copies of this item sell.");
+                            player.sendMessage(ChatColor.GRAY + "Click again with it to make a Bin (any item, one price).");
+                        }
+                        player.sendMessage(ChatColor.GRAY + "Now set payment/price");
+
+                        // Save configuration to database
+                        if (barterSign.getShopId() > 0) {
+                            plugin.getSignManager().saveSignConfiguration(barterSign);
+                        }
+                    }
+                    // Step 2: Configure payment (type-dependent)
+                    else {
+                        // A payment identical to the offering makes a shop that trades an item for
+                        // itself, and the chest cannot tell stock from payment. Refuse it; shift-click
+                        // removal stays open so an existing bad option can still be taken off.
+                        if (!player.isSneaking() && barterSign.getItemOffering().isSimilar(itemInHand)) {
+                            if (!barterSign.isStackable()) {
+                                // #2845: clicking the offer again switches a non-stacking shop between
+                                // EXACT (only copies of this item) and BIN (any item, one price).
+                                org.fourz.BarterShops.shop.NonStackMode next = barterSign.isExactShop()
+                                        ? org.fourz.BarterShops.shop.NonStackMode.BIN
+                                        : org.fourz.BarterShops.shop.NonStackMode.EXACT;
+                                barterSign.setNonStackMode(next);
+                                refreshSignState(sign, barterSign);
+                                if (next == org.fourz.BarterShops.shop.NonStackMode.BIN) {
+                                    player.sendMessage(ChatColor.AQUA + "Bin: any item in the chest sells at one price; customers pick it.");
                                 } else {
-                                    // Decrement: update with reduced amount
-                                    barterSign.addPaymentOption(itemInHand, newAmount);
-                                    refreshSignState(sign, barterSign);
+                                    player.sendMessage(ChatColor.AQUA + "Exact item: only copies of "
+                                            + formatItemName(barterSign.getItemOffering()) + " sell.");
+                                }
+                                player.sendMessage(ChatColor.GRAY + "Click again with it to switch back.");
+                                if (barterSign.getShopId() > 0) {
+                                    plugin.getSignManager().saveSignConfiguration(barterSign);
+                                }
+                                break;
+                            }
+                            player.sendMessage(ChatColor.RED + "x Payment can't be the same item as the offering ("
+                                    + formatItemName(itemInHand) + ")");
+                            break;
+                        }
+                        SignType type = barterSign.getType();
+
+                        if (type == SignType.BARTER) {
+                            // BARTER: Add/update payment option
+                            if (player.isSneaking()) {
+                                // Shift+L-Click: Decrement payment amount, or remove if at/below 0
+                                int currentAmount = barterSign.getPaymentAmount(itemInHand);
+                                if (currentAmount <= 0) {
+                                    player.sendMessage(ChatColor.YELLOW + "Not in payment list");
+                                } else {
+                                    int step = itemInHand.getAmount();
+                                    int newAmount = currentAmount - step;
+                                    if (newAmount <= 0) {
+                                        // Decrement to zero: remove entirely
+                                        barterSign.removePaymentOption(itemInHand);
+                                        refreshSignState(sign, barterSign);
+                                        player.sendMessage(ChatColor.RED + "- Removed: " + formatItemName(itemInHand));
+                                    } else {
+                                        // Decrement: update with reduced amount
+                                        barterSign.addPaymentOption(itemInHand, newAmount);
+                                        refreshSignState(sign, barterSign);
+                                        player.sendMessage(ChatColor.AQUA + "Payment: " + newAmount + "x " + formatItemName(itemInHand) +
+                                            ChatColor.GRAY + " (-" + step + ")");
+                                    }
+                                    barterSign.resetCustomerViewState(); // Reset pagination
+                                    // Save configuration to database
+                                    if (barterSign.getShopId() > 0) {
+                                        plugin.getSignManager().saveSignConfiguration(barterSign);
+                                    }
+                                }
+                            } else {
+                                // L-Click: Increment payment option (add if new, accumulate if existing)
+                                int currentAmount = barterSign.getPaymentAmount(itemInHand);
+                                int step = itemInHand.getAmount();
+                                int newAmount = currentAmount + step;
+                                logger.info("[PAYMENT] " + (currentAmount > 0 ? "Updating" : "Adding") + " option " + itemInHand.getType() + " (" + currentAmount + " -> " + newAmount + ", step=" + step + ")");
+                                barterSign.addPaymentOption(itemInHand, newAmount);
+
+                                // UNIFIED: Refresh sign state (updates rules + displays sign immediately)
+                                refreshSignState(sign, barterSign);
+
+                                int ruleCount = barterSign.getShopContainerWrapper() != null ? barterSign.getShopContainerWrapper().getValidationRules().size() : 0;
+                                logger.info("[VALIDATION] Sign state refreshed - Container has " + ruleCount + " RULES");
+                                if (currentAmount > 0) {
                                     player.sendMessage(ChatColor.AQUA + "Payment: " + newAmount + "x " + formatItemName(itemInHand) +
-                                        ChatColor.GRAY + " (-" + step + ")");
+                                        ChatColor.GRAY + " (+" + step + ")");
+                                } else {
+                                    player.sendMessage(ChatColor.GREEN + "+ Payment added: " + newAmount + "x " + formatItemName(itemInHand));
                                 }
                                 barterSign.resetCustomerViewState(); // Reset pagination
+
                                 // Save configuration to database
                                 if (barterSign.getShopId() > 0) {
                                     plugin.getSignManager().saveSignConfiguration(barterSign);
                                 }
                             }
                         } else {
-                            // L-Click: Increment payment option (add if new, accumulate if existing)
-                            int currentAmount = barterSign.getPaymentAmount(itemInHand);
-                            int step = itemInHand.getAmount();
-                            int newAmount = currentAmount + step;
-                            logger.info("[PAYMENT] " + (currentAmount > 0 ? "Updating" : "Adding") + " option " + itemInHand.getType() + " (" + currentAmount + " -> " + newAmount + ", step=" + step + ")");
-                            barterSign.addPaymentOption(itemInHand, newAmount);
+                            // BUY/SELL: Configure price
+                            ItemStack currentPrice = barterSign.getPriceItem();
 
-                            // UNIFIED: Refresh sign state (updates rules + displays sign immediately)
-                            refreshSignState(sign, barterSign);
+                            if (currentPrice == null) {
+                                // First click: Set currency item
+                                barterSign.configurePrice(itemInHand, 1);
 
-                            int ruleCount = barterSign.getShopContainerWrapper() != null ? barterSign.getShopContainerWrapper().getValidationRules().size() : 0;
-                            logger.info("[VALIDATION] Sign state refreshed - Container has " + ruleCount + " RULES");
-                            if (currentAmount > 0) {
-                                player.sendMessage(ChatColor.AQUA + "Payment: " + newAmount + "x " + formatItemName(itemInHand) +
-                                    ChatColor.GRAY + " (+" + step + ")");
+                                // UNIFIED: Refresh sign state (updates rules + displays sign immediately)
+                                refreshSignState(sign, barterSign);
+
+                                player.sendMessage(ChatColor.GREEN + "+ Currency set: " + formatItemName(itemInHand));
+                                player.sendMessage(ChatColor.GRAY + "L-Click to adjust (step = held amount)");
+
+                                // Save configuration to database
+                                if (barterSign.getShopId() > 0) {
+                                    plugin.getSignManager().saveSignConfiguration(barterSign);
+                                }
+                            } else if (currentPrice.isSimilar(itemInHand)) {
+                                // Adjust price amount with the same currency (name and tags too, #2844);
+                                // a plain diamond on a "Gem" price is a currency change, said below.
+                                int currentAmount = barterSign.getPriceAmount();
+                                int step = itemInHand.getAmount();
+                                int newAmount;
+
+                                if (player.isSneaking()) {
+                                    // Shift+L-Click: decrement by hand amount
+                                    newAmount = Math.max(0, currentAmount - step);
+                                } else {
+                                    // L-Click: increment by hand amount
+                                    newAmount = currentAmount + step;
+                                }
+
+                                barterSign.configurePrice(itemInHand, newAmount);
+
+                                // UNIFIED: Refresh sign state (updates rules + displays sign immediately)
+                                refreshSignState(sign, barterSign);
+
+                                player.sendMessage(ChatColor.AQUA + "Price: " + newAmount + "x " + formatItemName(itemInHand));
+
+                                // Save configuration to database
+                                if (barterSign.getShopId() > 0) {
+                                    plugin.getSignManager().saveSignConfiguration(barterSign);
+                                }
                             } else {
-                                player.sendMessage(ChatColor.GREEN + "+ Payment added: " + newAmount + "x " + formatItemName(itemInHand));
-                            }
-                            barterSign.resetCustomerViewState(); // Reset pagination
+                                // Different currency - confirm change
+                                player.sendMessage(ChatColor.YELLOW + "! Currency change: " + formatItemName(currentPrice) + " → " + formatItemName(itemInHand));
+                                barterSign.configurePrice(itemInHand, 1);
 
-                            // Save configuration to database
-                            if (barterSign.getShopId() > 0) {
-                                plugin.getSignManager().saveSignConfiguration(barterSign);
-                            }
-                        }
-                    } else {
-                        // BUY/SELL: Configure price
-                        ItemStack currentPrice = barterSign.getPriceItem();
+                                // UNIFIED: Refresh sign state (updates rules + displays sign immediately)
+                                refreshSignState(sign, barterSign);
 
-                        if (currentPrice == null) {
-                            // First click: Set currency item
-                            barterSign.configurePrice(itemInHand, 1);
-
-                            // UNIFIED: Refresh sign state (updates rules + displays sign immediately)
-                            refreshSignState(sign, barterSign);
-
-                            player.sendMessage(ChatColor.GREEN + "+ Currency set: " + formatItemName(itemInHand));
-                            player.sendMessage(ChatColor.GRAY + "L-Click to adjust (step = held amount)");
-
-                            // Save configuration to database
-                            if (barterSign.getShopId() > 0) {
-                                plugin.getSignManager().saveSignConfiguration(barterSign);
-                            }
-                        } else if (currentPrice.isSimilar(itemInHand)) {
-                            // Adjust price amount with the same currency (name and tags too, #2844);
-                            // a plain diamond on a "Gem" price is a currency change, said below.
-                            int currentAmount = barterSign.getPriceAmount();
-                            int step = itemInHand.getAmount();
-                            int newAmount;
-
-                            if (player.isSneaking()) {
-                                // Shift+L-Click: decrement by hand amount
-                                newAmount = Math.max(0, currentAmount - step);
-                            } else {
-                                // L-Click: increment by hand amount
-                                newAmount = currentAmount + step;
-                            }
-
-                            barterSign.configurePrice(itemInHand, newAmount);
-
-                            // UNIFIED: Refresh sign state (updates rules + displays sign immediately)
-                            refreshSignState(sign, barterSign);
-
-                            player.sendMessage(ChatColor.AQUA + "Price: " + newAmount + "x " + formatItemName(itemInHand));
-
-                            // Save configuration to database
-                            if (barterSign.getShopId() > 0) {
-                                plugin.getSignManager().saveSignConfiguration(barterSign);
-                            }
-                        } else {
-                            // Different currency - confirm change
-                            player.sendMessage(ChatColor.YELLOW + "! Currency change: " + formatItemName(currentPrice) + " → " + formatItemName(itemInHand));
-                            barterSign.configurePrice(itemInHand, 1);
-
-                            // UNIFIED: Refresh sign state (updates rules + displays sign immediately)
-                            refreshSignState(sign, barterSign);
-
-                            // Save configuration to database
-                            if (barterSign.getShopId() > 0) {
-                                plugin.getSignManager().saveSignConfiguration(barterSign);
+                                // Save configuration to database
+                                if (barterSign.getShopId() > 0) {
+                                    plugin.getSignManager().saveSignConfiguration(barterSign);
+                                }
                             }
                         }
                     }
-                }
 
-                // Reschedule auto-revert after interaction completes
-                scheduleRevert(sign, barterSign);
+                } finally {
+                    scheduleRevert(sign, barterSign);
+                }
             }
 
             case TYPE -> {
