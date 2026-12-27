@@ -25,7 +25,7 @@ public class UnstackableItemOnlyRule implements ValidationRule {
         // lore (#2845, ShopItemRules)
         if (!org.fourz.BarterShops.shop.ShopItemRules.isShopUnique(item)) {
             return ValidationResult.failure(
-                "This shop only accepts unstackable items (enchanted, tools, armor)",
+                "This shop only accepts single pieces (tools, armour, named or custom items)",
                 item
             );
         }
