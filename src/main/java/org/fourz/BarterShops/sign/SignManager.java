@@ -435,7 +435,8 @@ public class SignManager implements Listener {
 
         // Authorized break - cache, container guard AND the DB row. This used to clear the cache
         // only, so every shop deleted this way stayed active in the DB and on the WebUI (#2117).
-        removeBarterSign(loc);
+        // Leave the block to this break event: the game drops the sign (#2880)
+        removeBarterSign(loc, false);
         deleteShopRecord(barterSign.getShopId());
         player.sendMessage(ChatColor.GREEN + "Shop removed.");
         logger.info("Shop sign removed by " + player.getName() + " at " + loc);
@@ -667,7 +668,20 @@ public class SignManager implements Listener {
         }
     }
 
+    /**
+     * Removes a shop's sign: cache, container guard, and the sign block, which breaks naturally so
+     * the sign drops as an item (#2880: it used to become air, and the owner lost the sign).
+     * The caller deletes the DB row.
+     */
     public void removeBarterSign(Location loc) {
+        removeBarterSign(loc, true);
+    }
+
+    /**
+     * @param breakBlock false inside a BlockBreakEvent: the game breaks the block and drops the sign
+     *                   itself. Clearing it here first left nothing to drop (#2880).
+     */
+    public void removeBarterSign(Location loc, boolean breakBlock) {
         BarterSign barterSign = barterSigns.remove(loc);
         if (barterSign == null) return;
 
@@ -682,13 +696,14 @@ public class SignManager implements Listener {
         unregisterContainerGuard(barterSign);
         logger.debug("Unregistered shop container validation for shop " + shopId);
 
-        // Clean up PDC data from sign block by removing sign block entirely
-        // (Bukkit will handle PDC cleanup when block is broken)
-        // FIX: Use getState() not getBlockData() for Sign instanceof check
+        if (!breakBlock) return;
+
+        // Break the sign block naturally so the sign drops, as a normal sign break does (#2880).
+        // The PDC goes with the block. FIX: use getState(), not getBlockData(), for the Sign check.
         Block signBlock = loc.getBlock();
         if (signBlock.getType() != Material.AIR && signBlock.getState() instanceof Sign) {
-            signBlock.setType(Material.AIR);
-            logger.debug("Sign block removed at " + loc);
+            signBlock.breakNaturally();
+            logger.debug("Sign block broken (sign dropped) at " + loc);
         }
     }
 

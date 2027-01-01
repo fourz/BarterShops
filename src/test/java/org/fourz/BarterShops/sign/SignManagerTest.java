@@ -488,6 +488,19 @@ class SignManagerTest {
 
             verify(breakEvent, never()).setCancelled(true);
             assertTrue(signManager.getBarterSigns().isEmpty());
+            // The break event drops the sign; the handler must not clear the block first (#2880)
+            verify(signBlock, never()).setType(org.bukkit.Material.AIR);
+            verify(signBlock, never()).breakNaturally();
+        }
+
+        @Test
+        @DisplayName("Removing a shop outside a break drops the sign (#2880)")
+        void removeBarterSign_dropsSign() {
+            signManager.removeBarterSign(signLocation);
+
+            assertTrue(signManager.getBarterSigns().isEmpty());
+            verify(signBlock).breakNaturally();
+            verify(signBlock, never()).setType(org.bukkit.Material.AIR);
         }
 
         @Test
