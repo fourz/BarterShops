@@ -112,6 +112,10 @@ public class ShopConfigManager {
      * @param barterSign The BarterSign to populate
      * @param dto The ShopDataDTO containing persisted configuration
      */
+    static boolean isRetiredType(ShopDataDTO dto) {
+        return dto.shopType() == ShopDataDTO.ShopType.SELL || dto.shopType() == ShopDataDTO.ShopType.BUY;
+    }
+
     public void loadSignConfiguration(BarterSign barterSign, ShopDataDTO dto) {
         // Restore offering
         var offering = dto.getConfiguredOffering();
@@ -132,6 +136,12 @@ public class ShopConfigManager {
             for (var payment : payments) {
                 barterSign.addPaymentOption(payment, payment.getAmount());
             }
+        } else if (isRetiredType(dto) && priceItem != null && priceAmount > 0) {
+            // #2882: a SELL or BUY row now loads as BARTER. Its price was its only payment, so make
+            // it the payment option, else the sign would show "No payment options".
+            var payment = priceItem.clone();
+            barterSign.addPaymentOption(payment, priceAmount);
+            logger.info("Shop " + dto.shopId() + " was " + dto.shopType() + "; now BARTER with its price as payment (#2882)");
         }
 
         // Restore configuration flags

@@ -112,11 +112,8 @@ STACKABLE
 ```
 
 **Owner Interactions**:
-- **Left-click**: Cycle through available SignTypes (BARTER → SELL → BUY → BARTER)
-  - Always available, can be changed at any time
-  - **BARTER**: No fees, item-for-item trading
-  - **BUY**: Economy-based, player buys from shop with currency
-  - **SELL**: Economy-based, player sells to shop for currency
+- **Left-click**: no change. BARTER is the only SignType offered since 1.1.58 (#2882); SELL and BUY
+  stay in the enum only so old rows load (as BARTER)
   - Shows message: "Inventory type: STACKABLE (LOCKED)" to inform owner
 - **Right-click**: Advance to BOARD mode
 

@@ -20,13 +20,12 @@ call it a bug.
 |---|---|---|
 | Owner | Right-click | Next screen: board, `[Setup]`, `[Shop Type]`, `[DELETE?]`. Back to the board after 10 seconds |
 | Owner | Left-click on `[Setup]` with an item | First click sets the item offered, with the amount in the hand. The next clicks set the price |
-| Owner | Left-click on `[Shop Type]`, twice | Next type: Barter, We Sell, We Buy. This clears the price |
+| Owner | Left-click on `[Shop Type]` | Nothing: Barter is the only type (#2882). No "Click AGAIN" line |
 | Owner | Left-click on the board with the offered item | **Adds the amount in the hand to the offer.** It does not trade |
 | Owner | Left-click on `[DELETE?]`, twice | Deletes the shop. The items in the chest stay |
 | Customer | Left-click with the correct item | Trades |
 
 - A customer is not the owner and is in **survival mode**. In creative mode nothing trades.
-- Set the shop type before the item and the price.
 - An owner cannot buy from their own shop.
 
 ## Hand test
@@ -42,8 +41,7 @@ default. The second player must not have `bartershops.admin` (operators have it)
 | 1 | Put a sign on a chest or barrel. Type `[barter]` on the first line | Chat: "Shop created!" |
 | 1b | Put a second sign on the same chest and type `[barter]` | Chat: "That container already belongs to a shop." |
 | 2 | Make a shop that sells an enchanted sword or book. Put the item in the chest | The sign shows the item and the price. The website shows the shop with its enchantments |
-| 3 | Make a We Buy shop for an item that stacks, such as logs. Put the payment in the chest | The board shows `[We Buy]`, the item and the price |
-| 3b | As a customer, hold the logs and left-click | The sign shows "Sold". The logs go to the chest and the payment comes to you |
+| 3 | As the owner, left-click `[Shop Type]` twice | No "Click AGAIN to confirm type change" line; the type stays BARTER (#2882) |
 | 4 | As a customer, buy from a shop that was there before the release | The sign shows "Purchased". Only the correct items move |
 | 5 | Fill the chest of your shop and stay online. The second player tries to trade | Second player: sign "Shop is / full" and a chat line that ends "Nothing was taken." Owner: one chat line, "Your shop at ... is full". No second one for 5 minutes |
 | 6 | The second player tries to break the shop sign, then the chest | "You cannot break this shop sign." and "This chest belongs to a shop." Nothing breaks |
@@ -57,8 +55,7 @@ The session that supports the test does these checks (read-only):
 
 1. `/shop debug info <id>` for each test shop: type, item, price and **Created** time are correct.
 2. `GET /bartershops/shops`: the test shops are in the list, and `createdAt` is the correct UTC time.
-3. `barter_trade_records`: one row for each trade that worked, none for a refused trade. For a We Buy
-   shop the row names the payment as the item, because the shop gives the payment.
+3. `barter_trade_records`: one row for each trade that worked, none for a refused trade.
 4. The website `/barter` page: the shops, their items and their enchantments show.
 
 Then the owner deletes each test shop from its sign (right-click to `[DELETE?]`, left-click twice).
@@ -93,14 +90,14 @@ it to another player with `/shop debug changeowner <id> <player>`, so the bot be
 
 **Cases:** run each one and compare the items in the inventory and the chest before and after.
 
-| Case | We Buy | We Sell and Barter |
-|---|---|---|
-| Normal trade | "Sold / 16x" | "Purchased / 16x" |
-| Wrong item in the hand | "Hold the item / to sell" | refused, nothing moves |
-| Customer has too few items | "Need: 16" | refused, nothing moves |
-| Shop cannot give its side | "Shop cannot / pay now" | "Out of / stock" |
-| Shop chest full (27 full stacks) | "Shop is / full" | "Shop is / full" |
-| Item that does not stack | refused (#2823) | "Confirm Trade" menu: slot 21 confirms, slot 23 cancels |
+| Case | Barter |
+|---|---|
+| Normal trade | "Purchased / 16x" |
+| Wrong item in the hand | refused, nothing moves |
+| Customer has too few items | refused, nothing moves |
+| Shop cannot give its side | "Out of / stock" |
+| Shop chest full (27 full stacks) | "Shop is / full" |
+| Item that does not stack | "Confirm Trade" menu: slot 21 confirms, slot 23 cancels |
 
 **Traps**
 

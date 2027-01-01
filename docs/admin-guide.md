@@ -33,8 +33,7 @@ it matters. The full command list is in [api/commands.md](api/commands.md).
 - **Soft dependencies** (`plugin.yml`): RVNKCore, Vault, WorldGuard, GriefPrevention.
   - `database.mode: shared` (the shipped default) borrows RVNKCore's connection pool and fails
     without RVNKCore. `database.mode: standalone` uses `storage.mysql.*` and works without it.
-  - SELL and BUY ("We Buy") shop types are switched off when no Vault economy is present
-    (`TypeAvailabilityManager`). Barter shops need no economy.
+  - Trading is barter only since 1.1.58 (#2882). Barter shops need no economy; Vault is optional.
 
 ### Installation Steps
 
@@ -72,7 +71,8 @@ it matters. The full command list is in [api/commands.md](api/commands.md).
 | `protection` | region protection provider and limits |
 | `notifications` | notification defaults and types |
 | `messages` | message text |
-| `shop-types.enabled`, `sign-types.enabled` | which of BARTER, SELL, BUY the TYPE screen offers |
+| `shop-types.enabled`, `sign-types.enabled` | BARTER only. Old `sell`/`buy` keys are ignored (#2882) |
+| `economy.enabled` | money economy (listing fees, trade taxes). `false` on Ravenkraft; a missing key means `false` (#2882) |
 | `sign` | sign text templates |
 | `debug.allow-test-data` | allows `/shop debug seed` and `/shop debug create` |
 
@@ -232,14 +232,8 @@ size.
 2. **Exact or Bin**: the first `[Setup]` click with a single-piece item sets **Exact**. A left-click
    with the same item again switches to **Bin**, and back. Chat confirms each switch. The value is
    saved as `shop_config_nonstack_mode` (`EXACT` or `BIN`).
-3. **We Buy (BUY) shops are always Exact** for a single-piece item (#2823, 1.1.56). Buying "any
-   item" has no meaning, so `BarterSign.isExactShop()` returns true for every non-stacking BUY shop.
-   A second click with the same item does not switch to Bin; chat says
-   `A We Buy shop buys exact copies of <item> only. Bin is for selling.` The We Buy chest also
-   accepts the item the shop pays with.
-4. The TYPE screen shows the locked mode on line 4: `(Inv: STACK)`, `(Inv: EXACT)` or `(Inv: BIN)`.
-   Changing the shop type (BARTER, SELL, BUY) on the TYPE screen clears the payment configuration
-   but not the inventory mode.
+3. The TYPE screen shows the locked mode on line 4: `(Inv: STACK)`, `(Inv: EXACT)` or `(Inv: BIN)`.
+   Barter is the only shop type since 1.1.58 (#2882), so a left-click there changes nothing.
 
 ### Reading the mode with `/shop debug info`
 
@@ -257,8 +251,7 @@ size.
 A non-stacking shop saved before the modes existed has no `shop_config_nonstack_mode`. It reads as
 **Bin**: any single piece in the chest sells at the one price, picked by the customer. That was the
 original non-stackable behaviour. To make such a shop Exact, the owner enters `[Setup]` and
-left-clicks with the offering item. Exception: a pre-1.1.51 non-stacking **We Buy** shop is Exact in
-game (rule 3 above).
+left-clicks with the offering item.
 
 ### The Bin picker
 
@@ -287,7 +280,7 @@ Table names with the default prefix `barter_` (`src/main/resources/schema/mysql_
 
 | Table | Holds |
 |-------|-------|
-| `barter_shops` | one row per shop: owner, name, type (`BARTER`, `SELL`, `BUY`), sign and chest location, group, active flag, timestamps |
+| `barter_shops` | one row per shop: owner, name, type (`BARTER` or `ADMIN`; an old `SELL`/`BUY` row loads as BARTER with its price as the payment, #2882), sign and chest location, group, active flag, timestamps |
 | `barter_shop_metadata` | key/value rows per shop (`shop_id`, `meta_key`, `meta_value`); the `shop_config_*` keys above live here |
 | `barter_trade_items` | what a shop offers or accepts |
 | `barter_trade_records` | completed transactions |
@@ -399,8 +392,9 @@ without it. BarterShops registers its services, including `IShopService`, for ot
 
 ### Vault
 
-Needed for SELL and BUY shop types and for listing fees and trade taxes. Without a Vault economy the
-TYPE screen offers only BARTER.
+Optional. Listing fees and trade taxes would need it, but they run only with `economy.enabled: true`,
+which is `false` on Ravenkraft (#2882). `/shop fee` and `/shop tax` then answer
+"Trading on Ravenkraft is barter only - there are no fees or taxes."
 
 ### WorldGuard and GriefPrevention
 

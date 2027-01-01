@@ -62,6 +62,10 @@ api:
     keys: []
 
 economy:
+  # Money economy: listing fees and trade taxes. Trading on Ravenkraft is barter only, so this is
+  # false; a missing key also means false (#2882). Fees and taxes below apply only when true.
+  enabled: false
+
   # Shop listing fees (requires Vault)
   fees:
     enabled: true
@@ -192,18 +196,15 @@ messages:
     - '&eEconomy features are disabled (Vault not found)'
 
 # Shop type configuration
+# Trading is barter only (#2882): the old sell/buy keys are ignored if a server file still has them.
 shop-types:
   enabled:
-    barter: true      # Item-for-item exchange (core functionality)
-    sell: true        # Players buy items with currency (requires Vault)
-    buy: true         # Shop owner buys items from players (requires Vault)
+    barter: true      # Item-for-item exchange
 
 # Sign type configuration (shop variants cycled via TYPE mode)
 sign-types:
   enabled:
     barter: true      # Standard barter shop
-    sell: true        # Sell shop variant
-    buy: true         # Buy shop variant
 
 sign:
   setup:

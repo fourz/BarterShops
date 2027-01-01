@@ -441,8 +441,8 @@ BarterShops supports extending shop types beyond the default BARTER type.
 | Type | Description | Status |
 |------|-------------|--------|
 | `BARTER` | Item-for-item exchange | Implemented |
-| `SELL` | Player sells to shop for currency | Planned |
-| `BUY` | Player buys from shop with currency | Planned |
+| `SELL` | Retired (#2882): loads as BARTER, never offered | Retired |
+| `BUY` | Retired (#2882): loads as BARTER, never offered | Retired |
 | `ADMIN` | Server-managed unlimited stock | Planned |
 
 ### Creating Custom Shop Types

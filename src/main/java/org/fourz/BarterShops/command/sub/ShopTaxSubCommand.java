@@ -31,6 +31,10 @@ public class ShopTaxSubCommand implements SubCommand {
 
     @Override
     public boolean execute(CommandSender sender, String[] args) {
+        if (!economyManager.isMoneyEconomyEnabled()) { // #2882
+            sender.sendMessage(ChatColor.YELLOW + EconomyManager.BARTER_ONLY_MESSAGE);
+            return true;
+        }
         if (!economyManager.isEconomyEnabled()) {
             sender.sendMessage(ChatColor.YELLOW + economyManager.getUnavailableMessage());
             return true;

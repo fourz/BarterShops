@@ -200,9 +200,9 @@ public record ShopDataDTO(
     public enum ShopType {
         /** Standard barter shop - item for item exchange */
         BARTER,
-        /** Sell shop - players sell items for currency */
+        /** Retired (#2882): trading is barter only. Kept so old rows parse; loads as a BARTER sign. */
         SELL,
-        /** Buy shop - players buy items with currency */
+        /** Retired (#2882): trading is barter only. Kept so old rows parse; loads as a BARTER sign. */
         BUY,
         /** Admin shop - unlimited stock, server-managed */
         ADMIN

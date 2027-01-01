@@ -90,10 +90,10 @@ public class ShopManager {
      */
     private void sendModeInstructions(Player player, ShopMode mode) {
         String instructions = switch (mode) {
-            case SETUP -> "Left-click with item to set offering, right-click with payment item to set price.";
-            case TYPE -> "Right-click to cycle through shop types (STACKABLE/UNSTACKABLE/BARTER).";
+            case SETUP -> "Left-click with the item to offer, then left-click with each payment item.";
+            case TYPE -> "Shops are Barter only on Ravenkraft. Right-click to go to the next screen.";
             case BOARD -> "Shop is active and ready for customers.";
-            case DELETE -> "Right-click again to exit delete mode, or break sign to delete.";
+            case DELETE -> "Left-click twice to delete the shop, or right-click to leave.";
             case HELP -> "Use /shop help for command information.";
         };
         player.sendMessage(instructions);
