@@ -85,7 +85,7 @@ public class SignManager implements Listener {
         try {
             // Synchronous during startup: DB query blocks briefly, then block access
             // runs on main thread (required for Bukkit API safety)
-            hydrateAll(plugin.getShopRepository().findAllActive().join());
+            hydrateAll(migrateRetiredTypes(plugin.getShopRepository().findAllActive().join()));
         } catch (Exception ex) {
             logger.error("Failed to load signs from database", ex);
         }
@@ -114,8 +114,41 @@ public class SignManager implements Listener {
             return -1;
         }
         clearSigns();
-        hydrateAll(shops);
+        hydrateAll(migrateRetiredTypes(shops));
         return shops.size();
+    }
+
+    /**
+     * Saves every SELL or BUY row as BARTER (#2882) and returns the list with those rows replaced.
+     * A row that fails to save is still loaded as BARTER (SignType maps it) and tried again next
+     * start-up. Logs one count line.
+     */
+    private List<ShopDataDTO> migrateRetiredTypes(List<ShopDataDTO> shops) {
+        if (shops == null || shops.isEmpty()) return shops;
+        List<ShopDataDTO> out = new ArrayList<>(shops.size());
+        int saved = 0;
+        int failed = 0;
+        for (ShopDataDTO dto : shops) {
+            ShopDataDTO barter = org.fourz.BarterShops.service.ShopConfigManager.asBarter(dto);
+            if (barter == null) {
+                out.add(dto);
+                continue;
+            }
+            try {
+                plugin.getShopRepository().saveConfiguration(barter).join();
+                saved++;
+                out.add(barter);
+            } catch (Exception ex) {
+                failed++;
+                logger.warning("Shop " + dto.shopId() + " (" + dto.shopType() + ") not saved as BARTER: " + rootMessage(ex));
+                out.add(dto);
+            }
+        }
+        if (saved > 0 || failed > 0) {
+            logger.info("Barter only (#2882): " + saved + " SELL/BUY shop(s) saved as BARTER"
+                    + (failed > 0 ? ", " + failed + " failed (retried next start-up)" : ""));
+        }
+        return out;
     }
 
     /** Puts each shop into the in-memory map, or defers it when its world is not loaded. */
