@@ -1345,11 +1345,9 @@ public class SignInteraction {
 
                             // Sync back to main thread to modify sign
                             plugin.getServer().getScheduler().runTask(plugin, () -> {
-                                // Remove from SignManager cache FIRST (prevents orphaned shops)
+                                // Cache, guard and the sign block; the sign drops as an item (#2880).
+                                // Only the sign, not the chest.
                                 plugin.getSignManager().removeBarterSign(signLocation);
-
-                                // Destroy the sign block (only the sign, not the chest)
-                                sign.getBlock().setType(Material.AIR);
 
                                 // Notify player
                                 player.sendMessage(ChatColor.GREEN + "✓ Shop deleted successfully!");
