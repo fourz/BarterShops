@@ -188,6 +188,8 @@ public class ConfigManager {
     public Set<ShopDataDTO.ShopType> getEnabledShopTypes() {
         Set<ShopDataDTO.ShopType> enabled = EnumSet.noneOf(ShopDataDTO.ShopType.class);
         for (ShopDataDTO.ShopType type : ShopDataDTO.ShopType.values()) {
+            // SELL and BUY are never offered (#2882), whatever an old config.yml says
+            if (type == ShopDataDTO.ShopType.SELL || type == ShopDataDTO.ShopType.BUY) continue;
             if (isShopTypeEnabled(type)) {
                 enabled.add(type);
             }
@@ -212,11 +214,20 @@ public class ConfigManager {
     public Set<SignType> getEnabledSignTypes() {
         Set<SignType> enabled = EnumSet.noneOf(SignType.class);
         for (SignType type : SignType.values()) {
+            if (!SignType.isOffered(type)) continue; // #2882
             if (isSignTypeEnabled(type)) {
                 enabled.add(type);
             }
         }
         return enabled;
+    }
+
+    /**
+     * The money economy: listing fees and trade taxes (#2882). Trading on Ravenkraft is barter only,
+     * so a missing key means off; servers keep their existing config.yml (#1563).
+     */
+    public boolean isMoneyEconomyEnabled() {
+        return getConfig().getBoolean("economy.enabled", false);
     }
 
 }

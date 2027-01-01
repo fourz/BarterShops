@@ -36,6 +36,7 @@ public class EconomyManager implements IEconomyService {
 
     // Configuration values
     private boolean feesEnabled;
+    private boolean moneyEconomy;
     private double baseFee;
     private double currencyShopFee;
     private boolean taxesEnabled;
@@ -183,11 +184,13 @@ public class EconomyManager implements IEconomyService {
      * Loads configuration values from config.yml.
      */
     private void loadConfiguration() {
-        feesEnabled = plugin.getConfig().getBoolean("economy.fees.enabled", true);
+        // #2882: fees and taxes need the money economy, off unless economy.enabled is true
+        moneyEconomy = plugin.getConfig().getBoolean("economy.enabled", false);
+        feesEnabled = moneyEconomy && plugin.getConfig().getBoolean("economy.fees.enabled", true);
         baseFee = plugin.getConfig().getDouble("economy.fees.base", 100.0);
         currencyShopFee = plugin.getConfig().getDouble("economy.fees.currency_shop", 500.0);
 
-        taxesEnabled = plugin.getConfig().getBoolean("economy.taxes.enabled", true);
+        taxesEnabled = moneyEconomy && plugin.getConfig().getBoolean("economy.taxes.enabled", true);
         taxRate = plugin.getConfig().getDouble("economy.taxes.rate", 0.05); // 5% default
 
         logger.debug("Configuration loaded - Fees: " + feesEnabled + ", Taxes: " + taxesEnabled);
@@ -378,6 +381,14 @@ public class EconomyManager implements IEconomyService {
             return CompletableFuture.completedFuture(totalTaxesCollected);
         }
     }
+
+    /** economy.enabled: false on Ravenkraft, where trading is barter only (#2882). */
+    public boolean isMoneyEconomyEnabled() {
+        return moneyEconomy;
+    }
+
+    public static final String BARTER_ONLY_MESSAGE =
+        "Trading on Ravenkraft is barter only - there are no fees or taxes.";
 
     /**
      * Checks if fees are enabled.

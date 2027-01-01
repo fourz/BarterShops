@@ -4,8 +4,15 @@ import org.fourz.BarterShops.data.dto.ShopDataDTO.ShopType;
 
 public enum SignType {
     BARTER,
+    /** Not offered (#2882: Ravenkraft trading is barter only). Kept so an old value still parses. */
     SELL,
+    /** Not offered (#2882). Kept so an old value still parses. */
     BUY;
+
+    /** The types a player can pick. SELL and BUY are never offered (#2882). */
+    public static boolean isOffered(SignType t) {
+        return t == BARTER;
+    }
 
     /**
      * Sign type for a persisted shop_type. ADMIN is a server-managed row, not a sign mode, so it
@@ -13,10 +20,10 @@ public enum SignType {
      */
     public static SignType fromShopType(ShopType shopType) {
         if (shopType == null) return BARTER;
+        // SELL and BUY rows load as BARTER (#2882); ShopConfigManager moves their price into the
+        // payment list so the shop still trades
         return switch (shopType) {
-            case SELL -> SELL;
-            case BUY -> BUY;
-            case BARTER, ADMIN -> BARTER;
+            case SELL, BUY, BARTER, ADMIN -> BARTER;
         };
     }
 
@@ -26,10 +33,7 @@ public enum SignType {
      */
     public ShopType toShopType(ShopType existing) {
         if (existing == ShopType.ADMIN) return ShopType.ADMIN;
-        return switch (this) {
-            case BARTER -> ShopType.BARTER;
-            case SELL -> ShopType.SELL;
-            case BUY -> ShopType.BUY;
-        };
+        // Never persist SELL or BUY again (#2882)
+        return ShopType.BARTER;
     }
 }

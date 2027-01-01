@@ -31,11 +31,10 @@ Welcome to BarterShops, a modern item-for-item trading system for Minecraft. Thi
 
 ### What is BarterShops?
 
-BarterShops enables player-to-player trading without currency (barter mode) or with economy integration for buy/sell shops. You set up a shop by placing a chest and sign, then configure what items you want to trade. Other players can interact with your shop to exchange items.
+BarterShops enables player-to-player trading, item for item. Trading on Ravenkraft is barter only: there is no money and there are no fees or taxes. You set up a shop by placing a chest and sign, then configure what items you want to trade. Other players can interact with your shop to exchange items.
 
 **Key Features:**
-- Item-for-item barter trading (no money required)
-- Economy integration with Vault (buy/sell shops)
+- Item-for-item barter trading (no money)
 - Sign-based shop interfaces
 - Chest-backed inventory storage
 - Trade ratings and reviews
@@ -110,11 +109,8 @@ offering. You still need the left-click in step 3.
 1. **Hold the payment item** (what customers must give you), in the amount you want per trade.
    - Example: 3 diamonds
 2. **Left-click the sign** again.
-   - **Barter** shop: each left-click adds that item as a payment option, or adds the held amount to
-     it. Sneak + left-click lowers it, and removes it at zero. A shop can accept several payments.
-   - **Sell / We Buy** shop: the first left-click sets the currency item at a price of 1. Later
-     clicks with the same item add the held amount; sneak + left-click lowers it by the held amount.
-     A click with a different item changes the currency and resets the price to 1.
+   - Each left-click adds that item as a payment option, or adds the held amount to it. Sneak +
+     left-click lowers it, and removes it at zero. A shop can accept several payments.
 3. The payment cannot be the same item as the offering; chat says so if you try.
 
 The sign goes back to the board 10 seconds after your last click. If that happens between step 3
@@ -173,7 +169,7 @@ Signs cycle through modes for different purposes. Right-click to advance mode.
 | Mode | Display | What You Do |
 |------|---------|-----------|
 | **SETUP** | [Setup] L-Click to set item/price | Place items, configure payment |
-| **TYPE** | [Type Mode] or [✗ Type LOCKED] | View/cycle shop economy mode (BARTER/BUY/SELL). Shows inventory type lock status. |
+| **TYPE** | [Shop Type] or [✗ Type LOCKED] | Shows the shop type (always Barter on Ravenkraft) and the inventory type lock. |
 | **BOARD** | [Barter Shop] Shows trade | Shop is active - customers trade here |
 | **DELETE** | [DELETE?] L-Click to confirm | Confirm shop removal (2-step safety) |
 
@@ -200,7 +196,7 @@ Signs cycle through modes for different purposes. Right-click to advance mode.
 - **Sign display**: Shows "✗ Type LOCKED" with locked inventory type in TYPE mode
 - **How to change?** Delete shop (/shop remove <id>) and recreate with different item type
 
-**Note**: You can still cycle **SHOP TYPES** (BARTER ↔ BUY ↔ SELL) via left-click in TYPE mode - this is separate from inventory type locking
+**Note**: Every shop is a Barter shop; the TYPE screen has no other type to pick (#2882). This is separate from inventory type locking.
 
 For detailed technical information about sign modes, type detection, and the interaction system, see [Sign UI/UX System Design](docs/SIGN_UI_UX.md).
 
@@ -211,16 +207,12 @@ For detailed technical information about sign modes, type detection, and the int
 ### How to Trade
 
 1. **Find a shop** using `/shop nearby [radius]`.
-2. **Hold the payment** in your main hand:
-   - **Barter** shop: one of the payment items the sign shows.
-   - **Sell** shop: the price item.
-   - **We Buy** shop: the item the shop buys (the shop pays you).
+2. **Hold the payment** in your main hand: one of the payment items the sign shows.
 3. **Left-click the sign.** Left-click is the trade click.
    - **Stackable** shop: the trade happens at once. (A player whose auto-exchange preference is
      off gets a confirm menu; the default is on.)
    - **Exact** shop: a confirm menu opens; confirm to trade.
    - **Bin** shop: a menu shows the items in stock; click one, then confirm.
-   - **We Buy** shop: the sale happens at once.
 
 Right-click does **not** trade. On a Barter shop with more than one payment option, right-click
 shows the next option. Sneak + right-click shows the shop's details in chat; sneak + right-click
@@ -401,43 +393,9 @@ Most Traded Items:
 
 ## Economy Features
 
-BarterShops integrates with Vault for economy features. The plugin works fully without Vault (barter-based by nature). Economy commands are always available; fee/tax features activate when Vault is installed.
-
-### Listing Fees
-
-When creating shops, you may be charged:
-- **Barter shops**: Base fee (default: 100 coins)
-- **Currency shops**: Higher fee (default: 500 coins)
-
-**Commands:**
-```
-/shop fee list               # View current fee structure
-```
-
-### Trade Taxes
-
-Currency-based trades are taxed:
-- **Default rate**: 5% of trade value
-- Tax is deducted from the seller's earnings
-
-**Commands:**
-```
-/shop tax info                    # View tax information
-/shop tax calculate <amount>      # Calculate tax for amount
-```
-
-**Example:**
-```bash
-/shop tax calculate 1000
-# Output: Tax on 1000 coins: 50 coins (5%)
-#         Seller receives: 950 coins
-```
-
-### Mixed Trades
-
-Combine items and currency in trades:
-- Minimum currency amount: 1.0 (configurable)
-- Enable with `economy.mixed_trades.enabled: true`
+Trading on Ravenkraft is barter only (#2882). There is no money: no listing fees, no trade taxes
+and no currency shops. `/shop fee` and `/shop tax` answer "Trading on Ravenkraft is barter only -
+there are no fees or taxes." The switch is `economy.enabled` in `config.yml`; a missing key means off.
 
 ---
 
@@ -634,10 +592,6 @@ Full reference, with console support and staff commands: [api/commands.md](api/c
 - Sign is already a shop
 - Use `/shop remove <id>` first or choose different sign
 
-**"Insufficient funds for listing fee"**
-- You need more money to create this shop type
-- Check fees with `/shop fee list`
-
 **"Maximum shops reached"**
 - You've hit the shop creation limit
 - Default: 5 shops per player (bypass with `bartershops.admin.unlimited`)
@@ -687,8 +641,6 @@ Full reference, with console support and staff commands: [api/commands.md](api/c
 ✅ **Monitor Statistics**: Track which items are most popular and adjust inventory
 
 ✅ **Notification Setup**: Configure notifications to stay informed without spam
-
-✅ **Economy Integration**: Use currency features for more flexible trading options
 
 ---
 

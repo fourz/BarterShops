@@ -1,6 +1,6 @@
 # BarterShops
 
-BarterShops is a modern, feature-rich trading plugin for Minecraft servers. Create sign-based shops for item-for-item barter trading or currency-based transactions with comprehensive economy integration.
+BarterShops is a modern, feature-rich trading plugin for Minecraft servers. Create sign-based shops for item-for-item barter trading. On Ravenkraft trading is barter only: no money, fees or taxes (#2882).
 
 ## Status
 
@@ -33,15 +33,12 @@ GitHub (`fourz/BarterShops`) is origin. Push there. A read-only pull mirror is p
 - **Chest-Based Trading**: Customers interact with chests to initiate and complete trades
 - **Sign Interfaces**: Shop owners use signs to configure and manage shop transactions
 - **Flexible Trade Options**: Supports item stacks, partial stacks, and non-stacking items
-- **Multiple Shop Types**: BARTER (item-for-item), SELL (currency), BUY (currency), ADMIN shops
+- **Shop Types**: BARTER (item-for-item) and ADMIN shops. Trading is barter only since 1.1.58 (#2882)
 - **Security & Transaction Integrity**: Ensures fair trading mechanics and prevents duplication exploits
 
 ### Economy Integration (feat-02)
-- **Vault Integration**: Full support for economy plugins via Vault
-- **Listing Fees**: Configurable fees for creating shops
-- **Trade Taxes**: Percentage-based taxation on currency trades
-- **Mixed Trades**: Combine items and currency in single transactions
-- Fee and tax calculation commands for transparency
+- Off on Ravenkraft: `economy.enabled: false` (a missing key means off, #2882). Listing fees and trade
+  taxes run only when it is true; `/shop fee` and `/shop tax` otherwise answer that trading is barter only.
 
 ### Region Protection (feat-05)
 - **WorldGuard Integration**: Automatic region creation around shops

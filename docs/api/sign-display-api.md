@@ -276,8 +276,8 @@ Returns the coloured header string for a shop type:
 | Input | Output |
 |-------|--------|
 | `BARTER` | `§2[Barter]` |
-| `BUY` | `§e[We Buy]` |
-| `SELL` | `§a[We Sell]` |
+| `BUY` | `§e[We Buy]` (retired, #2882: no sign is ever BUY) |
+| `SELL` | `§a[We Sell]` (retired, #2882: no sign is ever SELL) |
 
 ---
 
@@ -519,7 +519,7 @@ public static String[] createNotConfiguredLayout(BarterSign barterSign)
 ```
 
 Fallback shown to both owners and customers when shop is not yet configured.
-Header varies by type (`§2[Barter]`, `§e[We Buy]`, `§a[We Sell]`).
+Header: `§2[Barter]`. Every sign is a Barter sign since #2882.
 
 ---
 
