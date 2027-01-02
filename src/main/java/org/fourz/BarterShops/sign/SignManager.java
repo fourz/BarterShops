@@ -309,6 +309,9 @@ public class SignManager implements Listener {
             .thenCompose(savedDTO -> {
                 // CRITICAL: Update BarterSign with generated shop ID from database
                 barterSign.setShopId(savedDTO.shopId());
+                if (plugin.getEconomyCapture() != null) {
+                    plugin.getEconomyCapture().shopCreated(savedDTO, barterSign.getOwner());
+                }
                 logger.debug("Barter sign persisted to database with shop ID: " + savedDTO.shopId());
 
                 // Notify WebUI to revalidate barter shop cache
@@ -598,10 +601,17 @@ public class SignManager implements Listener {
         }
     }
 
+    /** The REMOVE row of the listing history, written before the shop row goes away (#2902). */
+    private java.util.concurrent.CompletableFuture<Void> removalRecorded(int shopId) {
+        return plugin.getEconomyCapture() == null
+            ? java.util.concurrent.CompletableFuture.completedFuture(null)
+            : plugin.getEconomyCapture().shopRemoving(shopId, null);
+    }
+
     /** Deletes a shop's DB row by id and notifies the WebUI webhook on success. */
     public void deleteShopRecord(int shopId) {
         if (shopId <= 0 || plugin.getShopRepository() == null) return;
-        plugin.getShopRepository().deleteById(shopId).thenAccept(deleted -> {
+        removalRecorded(shopId).thenCompose(x -> plugin.getShopRepository().deleteById(shopId)).thenAccept(deleted -> {
             if (deleted) {
                 notifyShopWebhook(String.valueOf(shopId));
             } else {
@@ -759,12 +769,17 @@ public class SignManager implements Listener {
      * @param barterSign The BarterSign with updated configuration
      */
     public void saveSignConfiguration(BarterSign barterSign) {
+        saveSignConfiguration(barterSign, null);
+    }
+
+    /** As {@link #saveSignConfiguration(BarterSign)}, with the player who made the change (#2902). */
+    public void saveSignConfiguration(BarterSign barterSign, java.util.UUID changedBy) {
         if (barterSign.getShopId() <= 0) {
             logger.debug("Cannot save config for sign without valid shop ID");
             return;
         }
 
-        configManager.saveSignConfiguration(barterSign, barterSign.getShopId());
+        configManager.saveSignConfiguration(barterSign, barterSign.getShopId(), changedBy);
     }
 
     /**
@@ -1041,7 +1056,7 @@ public class SignManager implements Listener {
      */
     public void deactivateShop(int shopId) {
         if (plugin.getShopRepository() == null) return;
-        plugin.getShopRepository().deactivate(shopId)
+        removalRecorded(shopId).thenCompose(x -> plugin.getShopRepository().deactivate(shopId))
             .thenRun(() -> logger.info("Deactivated orphaned shop " + shopId))
             .exceptionally(ex -> {
                 logger.error("Failed to deactivate shop " + shopId, ex);

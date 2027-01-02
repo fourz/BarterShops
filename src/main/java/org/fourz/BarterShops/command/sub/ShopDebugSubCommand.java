@@ -194,6 +194,18 @@ public class ShopDebugSubCommand implements SubCommand {
         String currentLevel = plugin.getConfig().getString("general.logLevel", "INFO");
         sender.sendMessage(ChatColor.GOLD + "Log Level: " + ChatColor.WHITE + currentLevel);
 
+        // Economy data capture row counts, for QA (#2902). Read off this thread; the line comes a moment later.
+        if (plugin.getEconomyCapture() != null && plugin.getEconomyCapture().isEnabled()) {
+            plugin.getEconomyCapture().counts().thenAccept(counts ->
+                plugin.getServer().getScheduler().runTask(plugin, () -> sender.sendMessage(ChatColor.GOLD
+                    + "Economy capture rows: " + ChatColor.WHITE
+                    + "stock_readings=" + counts.getOrDefault("stock_readings", 0)
+                    + " trade_attempts=" + counts.getOrDefault("trade_attempts", 0)
+                    + " listing_history=" + counts.getOrDefault("listing_history", 0))));
+        } else {
+            sender.sendMessage(ChatColor.GOLD + "Economy capture: " + ChatColor.WHITE + "off");
+        }
+
         // Available subcommands
         sender.sendMessage(ChatColor.GRAY + "Subcommands: /shop debug loglevel|seed|diagnostics|changeowner|stock|validate|rebind|create|remove|rename|activate|deactivate|info");
     }

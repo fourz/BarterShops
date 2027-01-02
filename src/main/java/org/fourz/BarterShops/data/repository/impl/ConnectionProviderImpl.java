@@ -36,6 +36,10 @@ public class ConnectionProviderImpl implements IConnectionProvider {
     private static final String TABLE_TRADE_MONTHLY_SUMMARY = "trade_monthly_summary";
     private static final String TABLE_SHOP_GROUPS = "shop_groups";
     private static final String TABLE_SHOP_GROUP_MEMBERS = "shop_group_members";
+    /** Economy data capture (fourz/Ravenkaft-Dev#2902). Per server: a shop id means nothing on another server. */
+    public static final String TABLE_STOCK_READINGS = "stock_readings";
+    public static final String TABLE_TRADE_ATTEMPTS = "trade_attempts";
+    public static final String TABLE_LISTING_HISTORY = "listing_history";
 
     public ConnectionProviderImpl(BarterShops plugin) {
         this(plugin, LogManager.getInstance(plugin, "ConnectionProvider"));
@@ -88,6 +92,7 @@ public class ConnectionProviderImpl implements IConnectionProvider {
                 createSQLiteSchema(stmt);
             }
 
+            createCaptureTables(stmt);
             runMigrations(conn);
         }
 
@@ -154,6 +159,66 @@ public class ConnectionProviderImpl implements IConnectionProvider {
             logger.debug("Migration applied: group_id index on " + table(TABLE_SHOPS));
         } catch (SQLException e) {
             logger.debug("Migration skip (index already exists): " + e.getMessage());
+        }
+    }
+
+    /**
+     * The three capture tables of #2902. CREATE TABLE IF NOT EXISTS, so a server that already has the
+     * older tables gets these at its next start and a second start changes nothing (#1563).
+     */
+    private void createCaptureTables(Statement stmt) throws SQLException {
+        boolean mysql = isMySql();
+        String p = getTablePrefix();
+        String id = mysql ? "BIGINT AUTO_INCREMENT PRIMARY KEY" : "INTEGER PRIMARY KEY AUTOINCREMENT";
+        String text = mysql ? "MEDIUMTEXT" : "TEXT";
+        String stock = table(TABLE_STOCK_READINGS);
+        String attempts = table(TABLE_TRADE_ATTEMPTS);
+        String history = table(TABLE_LISTING_HISTORY);
+
+        stmt.execute("CREATE TABLE IF NOT EXISTS " + stock + " ("
+                + "reading_id " + id + ", "
+                + "shop_id INT NOT NULL, "
+                + "item_key VARCHAR(64), "
+                + "quantity INT NOT NULL, "
+                + "source VARCHAR(8) NOT NULL, "
+                + "read_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
+                + (mysql ? ", INDEX idx_" + p + "stock_shop_time (shop_id, read_at), INDEX idx_" + p
+                    + "stock_time (read_at)" : "")
+                + ")");
+        stmt.execute("CREATE TABLE IF NOT EXISTS " + attempts + " ("
+                + "attempt_id " + id + ", "
+                + "shop_id INT NOT NULL, "
+                + "player_uuid VARCHAR(36) NOT NULL, "
+                + "item_key VARCHAR(64), "
+                + "reason VARCHAR(16) NOT NULL, "
+                + "attempted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
+                + (mysql ? ", INDEX idx_" + p + "attempts_shop_time (shop_id, attempted_at), INDEX idx_" + p
+                    + "attempts_time (attempted_at)" : "")
+                + ")");
+        stmt.execute("CREATE TABLE IF NOT EXISTS " + history + " ("
+                + "history_id " + id + ", "
+                + "shop_id INT NOT NULL, "
+                + "change_type VARCHAR(8) NOT NULL, "
+                + "offer_item_before VARCHAR(64), "
+                + "offer_qty_before INT, "
+                + "offer_item_after VARCHAR(64), "
+                + "offer_qty_after INT, "
+                + "offer_before " + text + ", "
+                + "offer_after " + text + ", "
+                + "payments_before " + text + ", "
+                + "payments_after " + text + ", "
+                + "changed_by VARCHAR(36), "
+                + "changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
+                + (mysql ? ", INDEX idx_" + p + "listing_shop_time (shop_id, changed_at)" : "")
+                + ")");
+        if (!mysql) {
+            stmt.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "stock_shop_time ON " + stock + "(shop_id, read_at)");
+            stmt.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "stock_time ON " + stock + "(read_at)");
+            stmt.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "attempts_shop_time ON " + attempts
+                + "(shop_id, attempted_at)");
+            stmt.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "attempts_time ON " + attempts + "(attempted_at)");
+            stmt.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "listing_shop_time ON " + history
+                + "(shop_id, changed_at)");
         }
     }
 

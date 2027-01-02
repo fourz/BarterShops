@@ -35,6 +35,14 @@ public class ShopConfigManager {
      * @return CompletableFuture that completes when save is done
      */
     public CompletableFuture<Void> saveSignConfiguration(BarterSign barterSign, int shopId) {
+        return saveSignConfiguration(barterSign, shopId, null);
+    }
+
+    /**
+     * As {@link #saveSignConfiguration(BarterSign, int)}, with the player who made the change, for the
+     * listing history (#2902). Null when no player is known (a repair at load, a container event).
+     */
+    public CompletableFuture<Void> saveSignConfiguration(BarterSign barterSign, int shopId, java.util.UUID changedBy) {
         if (shopId <= 0) {
             logger.debug("Cannot save config for shop with ID: " + shopId);
             return CompletableFuture.completedFuture(null);
@@ -94,6 +102,10 @@ public class ShopConfigManager {
                     // the DTO: upsert-only saving brought a removed payment or price back (#2118)
                     return repository.saveConfiguration(dto)
                             .thenAccept(saved -> {
+                                // Listing history: a row only when the offer or the payments changed (#2902)
+                                if (plugin.getEconomyCapture() != null) {
+                                    plugin.getEconomyCapture().listingSaved(existing, dto, changedBy);
+                                }
                                 logger.debug("Saved config for shop " + shopId + ": offering=" +
                                         (barterSign.getItemOffering() != null ? barterSign.getItemOffering().getType() : "none") +
                                         ", payments=" + barterSign.getAcceptedPayments().size());
