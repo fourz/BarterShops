@@ -94,6 +94,7 @@ public class ConnectionProviderImpl implements IConnectionProvider {
 
             createCaptureTables(stmt);
             runMigrations(conn);
+            alignCaptureTables(conn);
         }
 
         logger.debug("Database schema validated/created successfully");
@@ -162,6 +163,77 @@ public class ConnectionProviderImpl implements IConnectionProvider {
         }
     }
 
+    /** Engine of every table of this plugin on MySQL. */
+    static final String CAPTURE_ENGINE = "InnoDB";
+    /** Used when the collation of the trade table cannot be read. */
+    static final String DEFAULT_COLLATION = "utf8mb4_general_ci";
+
+    /**
+     * A capture table made by 1.1.60 or 1.1.61 has the defaults of the database, not those of the older
+     * tables (fourz/Ravenkaft-Dev#2902). This gives the three capture tables the collation of the trade
+     * table and the InnoDB engine. It reads information_schema first and changes a table only when it
+     * differs, so a second start changes nothing. A failure is logged and does not stop the start.
+     */
+    private void alignCaptureTables(Connection conn) {
+        if (!isMySql()) {
+            return;
+        }
+        String[] capture = { table(TABLE_STOCK_READINGS), table(TABLE_TRADE_ATTEMPTS), table(TABLE_LISTING_HISTORY) };
+        String sql = "SELECT TABLE_NAME, TABLE_COLLATION, ENGINE FROM information_schema.TABLES "
+                + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (?, ?, ?, ?)";
+        java.util.Map<String, String[]> found = new java.util.HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, table(TABLE_TRADE_RECORDS));
+            for (int i = 0; i < capture.length; i++) {
+                ps.setString(i + 2, capture[i]);
+            }
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    found.put(rs.getString(1).toLowerCase(java.util.Locale.ROOT),
+                        new String[] { rs.getString(2), rs.getString(3) });
+                }
+            }
+        } catch (SQLException e) {
+            logger.warning("Capture tables: could not read the table collations: " + e.getMessage());
+            return;
+        }
+        String[] reference = found.get(table(TABLE_TRADE_RECORDS).toLowerCase(java.util.Locale.ROOT));
+        String collation = reference == null ? null : reference[0];
+        for (String name : capture) {
+            String[] now = found.get(name.toLowerCase(java.util.Locale.ROOT));
+            if (now == null) {
+                continue;
+            }
+            for (String alter : captureAlignSql(name, now[0], now[1], collation)) {
+                try (Statement st = conn.createStatement()) {
+                    st.execute(alter);
+                    logger.info("Capture tables: " + alter);
+                } catch (SQLException e) {
+                    logger.warning("Capture tables: failed: " + alter + " - " + e.getMessage());
+                }
+            }
+        }
+    }
+
+    /**
+     * The statements that give one capture table the wanted collation and engine; empty when it has both.
+     * A collation name that is not plain letters, digits and underscores is not used.
+     */
+    static java.util.List<String> captureAlignSql(String tableName, String collationNow, String engineNow,
+                                                  String wantedCollation) {
+        String wanted = wantedCollation != null && wantedCollation.matches("[A-Za-z0-9]+_[A-Za-z0-9_]+")
+            ? wantedCollation : DEFAULT_COLLATION;
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (collationNow == null || !collationNow.equalsIgnoreCase(wanted)) {
+            String charset = wanted.substring(0, wanted.indexOf('_'));
+            out.add("ALTER TABLE " + tableName + " CONVERT TO CHARACTER SET " + charset + " COLLATE " + wanted);
+        }
+        if (engineNow == null || !engineNow.equalsIgnoreCase(CAPTURE_ENGINE)) {
+            out.add("ALTER TABLE " + tableName + " ENGINE=" + CAPTURE_ENGINE);
+        }
+        return out;
+    }
+
     /**
      * The three capture tables of #2902. CREATE TABLE IF NOT EXISTS, so a server that already has the
      * older tables gets these at its next start and a second start changes nothing (#1563).
@@ -171,6 +243,10 @@ public class ConnectionProviderImpl implements IConnectionProvider {
         String p = getTablePrefix();
         String id = mysql ? "BIGINT AUTO_INCREMENT PRIMARY KEY" : "INTEGER PRIMARY KEY AUTOINCREMENT";
         String text = mysql ? "MEDIUMTEXT" : "TEXT";
+        // The same ending as the nine older tables. Without it the tables took the defaults of the
+        // database: utf8mb4_unicode_ci on RVNK Dev (a join to an older table failed with "Illegal mix
+        // of collations"), latin1 and MyISAM on Event and production (fourz/Ravenkaft-Dev#2902).
+        String end = mysql ? " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4" : "";
         String stock = table(TABLE_STOCK_READINGS);
         String attempts = table(TABLE_TRADE_ATTEMPTS);
         String history = table(TABLE_LISTING_HISTORY);
@@ -184,7 +260,7 @@ public class ConnectionProviderImpl implements IConnectionProvider {
                 + "read_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
                 + (mysql ? ", INDEX idx_" + p + "stock_shop_time (shop_id, read_at), INDEX idx_" + p
                     + "stock_time (read_at)" : "")
-                + ")");
+                + ")" + end);
         stmt.execute("CREATE TABLE IF NOT EXISTS " + attempts + " ("
                 + "attempt_id " + id + ", "
                 + "shop_id INT NOT NULL, "
@@ -194,7 +270,7 @@ public class ConnectionProviderImpl implements IConnectionProvider {
                 + "attempted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
                 + (mysql ? ", INDEX idx_" + p + "attempts_shop_time (shop_id, attempted_at), INDEX idx_" + p
                     + "attempts_time (attempted_at)" : "")
-                + ")");
+                + ")" + end);
         stmt.execute("CREATE TABLE IF NOT EXISTS " + history + " ("
                 + "history_id " + id + ", "
                 + "shop_id INT NOT NULL, "
@@ -210,7 +286,7 @@ public class ConnectionProviderImpl implements IConnectionProvider {
                 + "changed_by VARCHAR(36), "
                 + "changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
                 + (mysql ? ", INDEX idx_" + p + "listing_shop_time (shop_id, changed_at)" : "")
-                + ")");
+                + ")" + end);
         if (!mysql) {
             stmt.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "stock_shop_time ON " + stock + "(shop_id, read_at)");
             stmt.execute("CREATE INDEX IF NOT EXISTS idx_" + p + "stock_time ON " + stock + "(read_at)");
