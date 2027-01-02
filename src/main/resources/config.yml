@@ -38,6 +38,19 @@ retention:
   archive-days: 365
   # Future stub: separate retention periods by trade status (FAILED/REFUNDED: keep longer)
 
+# Economy data capture (fourz/Ravenkaft-Dev#2902): stock readings, failed trade attempts and listing
+# history, for the admin economy page. No player sees it. A missing key uses the value shown here.
+economy-capture:
+  enabled: true
+  # Minutes between stock readings of shops whose chest chunk is already loaded. It never loads a chunk.
+  # 0 = no timer (a reading is still stored after each trade).
+  stock-timer-minutes: 15
+  # One failed attempt per player, shop and reason is stored inside this many minutes.
+  attempt-window-minutes: 10
+  # Stock readings and failed attempts older than this many days are deleted at start-up. 0 = keep all.
+  # Listing history is always kept.
+  retention-days: 90
+
 # REST API Configuration (feat-03)
 api:
   # Enable REST API server for web integration

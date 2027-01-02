@@ -118,7 +118,7 @@ public class SignInteraction {
 
                         // Save configuration to database
                         if (barterSign.getShopId() > 0) {
-                            plugin.getSignManager().saveSignConfiguration(barterSign);
+                            plugin.getSignManager().saveSignConfiguration(barterSign, player.getUniqueId());
                         }
                     }
                     // Step 2: Configure payment (type-dependent)
@@ -149,7 +149,7 @@ public class SignInteraction {
                                 }
                                 player.sendMessage(ChatColor.GRAY + "Click again with it to switch back.");
                                 if (barterSign.getShopId() > 0) {
-                                    plugin.getSignManager().saveSignConfiguration(barterSign);
+                                    plugin.getSignManager().saveSignConfiguration(barterSign, player.getUniqueId());
                                 }
                                 break;
                             }
@@ -184,7 +184,7 @@ public class SignInteraction {
                                     barterSign.resetCustomerViewState(); // Reset pagination
                                     // Save configuration to database
                                     if (barterSign.getShopId() > 0) {
-                                        plugin.getSignManager().saveSignConfiguration(barterSign);
+                                        plugin.getSignManager().saveSignConfiguration(barterSign, player.getUniqueId());
                                     }
                                 }
                             } else {
@@ -210,7 +210,7 @@ public class SignInteraction {
 
                                 // Save configuration to database
                                 if (barterSign.getShopId() > 0) {
-                                    plugin.getSignManager().saveSignConfiguration(barterSign);
+                                    plugin.getSignManager().saveSignConfiguration(barterSign, player.getUniqueId());
                                 }
                             }
                         } else {
@@ -229,7 +229,7 @@ public class SignInteraction {
 
                                 // Save configuration to database
                                 if (barterSign.getShopId() > 0) {
-                                    plugin.getSignManager().saveSignConfiguration(barterSign);
+                                    plugin.getSignManager().saveSignConfiguration(barterSign, player.getUniqueId());
                                 }
                             } else if (currentPrice.isSimilar(itemInHand)) {
                                 // Adjust price amount with the same currency (name and tags too, #2844);
@@ -255,7 +255,7 @@ public class SignInteraction {
 
                                 // Save configuration to database
                                 if (barterSign.getShopId() > 0) {
-                                    plugin.getSignManager().saveSignConfiguration(barterSign);
+                                    plugin.getSignManager().saveSignConfiguration(barterSign, player.getUniqueId());
                                 }
                             } else {
                                 // Different currency - confirm change
@@ -267,7 +267,7 @@ public class SignInteraction {
 
                                 // Save configuration to database
                                 if (barterSign.getShopId() > 0) {
-                                    plugin.getSignManager().saveSignConfiguration(barterSign);
+                                    plugin.getSignManager().saveSignConfiguration(barterSign, player.getUniqueId());
                                 }
                             }
                         }
@@ -300,7 +300,7 @@ public class SignInteraction {
                         player.sendMessage(ChatColor.GRAY + "Payment configuration cleared");
 
                         if (barterSign.getShopId() > 0) {
-                            plugin.getSignManager().saveSignConfiguration(barterSign);
+                            plugin.getSignManager().saveSignConfiguration(barterSign, player.getUniqueId());
                         }
                         logger.debug("Owner: TYPE confirmed - " + currentType + " -> " + nextType);
 
@@ -529,7 +529,7 @@ public class SignInteraction {
 
         // Save configuration to database
         if (barterSign.getShopId() > 0) {
-            plugin.getSignManager().saveSignConfiguration(barterSign);
+            plugin.getSignManager().saveSignConfiguration(barterSign, player.getUniqueId());
         }
 
         // Update display preserving owner preview mode if active
@@ -799,6 +799,10 @@ public class SignInteraction {
             ", wrapperNull=" + (barterSign.getShopContainerWrapper() == null));
 
         if (availableStock < offering.getAmount()) {
+            if (plugin.getEconomyCapture() != null) {
+                plugin.getEconomyCapture().attempt(barterSign.getShopId(), player.getUniqueId(), offering,
+                        TradeFailureText.Reason.OUT_OF_STOCK);
+            }
             showTemporaryStatus(sign, barterSign, "\u00A7cOut of", "\u00A7cstock");
             return;
         }
@@ -1112,6 +1116,9 @@ public class SignInteraction {
 
     private void reportFailure(Player player, Sign sign, BarterSign barterSign, String message) {
         String[] lines = TradeFailureText.signLines(message);
+        if (plugin.getEconomyCapture() != null) {
+            plugin.getEconomyCapture().attempt(barterSign, player.getUniqueId(), message);
+        }
         showTemporaryStatus(sign, barterSign, "\u00A7c" + lines[0], "\u00A7c" + lines[1]);
         if (player.isOnline()) {
             player.sendMessage(ChatColor.RED + "\u2717 " + TradeFailureText.chatLine(message, barterSign.getType() == SignType.BUY));
@@ -1337,6 +1344,10 @@ public class SignInteraction {
                         logger.debug("Found shop in database with ID: " + shopId);
 
                         // Remove shop from database (items in chest remain untouched)
+                        if (plugin.getEconomyCapture() != null) {
+                            // The REMOVE row of the listing history, before the shop row goes away (#2902)
+                            plugin.getEconomyCapture().shopRemoving(shopId, player.getUniqueId()).get();
+                        }
                         boolean deleted = plugin.getShopRepository().deleteById(shopId).get();
 
                         if (deleted) {

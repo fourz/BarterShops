@@ -338,6 +338,7 @@ public class InventoryValidationListener implements Listener {
                         && isOutOfStock(barterSign, event.getInventory())) {
                     event.setCancelled(true);
                     player.sendMessage(ChatColor.RED + "x Shop is out of stock");
+                    captureOutOfStock(barterSign, player);
                     return;
                 }
             }
@@ -391,6 +392,7 @@ public class InventoryValidationListener implements Listener {
                     && isOutOfStock(barterSign, event.getInventory())) {
                 event.setCancelled(true);
                 player.sendMessage(ChatColor.RED + "x Shop is out of stock");
+                captureOutOfStock(barterSign, player);
             }
         }
     }
@@ -529,6 +531,7 @@ public class InventoryValidationListener implements Listener {
                 if (availableStock < neededStock) {
                     event.setCancelled(true);
                     player.sendMessage(ChatColor.RED + "x Shop is out of stock");
+                    captureOutOfStock(barterSign, player);
                     return;
                 }
             }
@@ -862,6 +865,14 @@ public class InventoryValidationListener implements Listener {
      * Returns true if the shop has insufficient stock to fulfil even one trade.
      * Accepts the live event inventory directly to avoid stale BlockState snapshot data.
      */
+    /** A customer met an empty shop at the chest: one failed attempt for the economy data (#2902). */
+    private void captureOutOfStock(BarterSign barterSign, Player player) {
+        if (plugin.getEconomyCapture() != null && barterSign != null && player != null) {
+            plugin.getEconomyCapture().attempt(barterSign.getShopId(), player.getUniqueId(),
+                    barterSign.getItemOffering(), org.fourz.BarterShops.trade.TradeFailureText.Reason.OUT_OF_STOCK);
+        }
+    }
+
     private boolean isOutOfStock(BarterSign barterSign, org.bukkit.inventory.Inventory chestInventory) {
         ItemStack offering = barterSign.getItemOffering();
         if (offering == null) return false;

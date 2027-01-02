@@ -241,6 +241,9 @@ public class ShopServiceImpl implements IShopService {
 
         return repository.save(shop).thenApply(savedShop -> {
             logger.info("Created shop: " + savedShop.shopId());
+            if (plugin != null && plugin.getEconomyCapture() != null) {
+                plugin.getEconomyCapture().shopCreated(savedShop, savedShop.ownerUuid());
+            }
             notifyWebhook(String.valueOf(savedShop.shopId()));
             return savedShop;
         });

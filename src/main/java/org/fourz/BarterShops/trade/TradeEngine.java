@@ -356,6 +356,7 @@ public class TradeEngine {
             session.setState(TradeSession.TradeState.COMPLETED);
             String transactionId = UUID.randomUUID().toString();
             logTrade(session, transactionId, source);
+            captureStock(shop, offered, shopInv);
 
             // Step 7: Cleanup session
             cleanupSession(session.getSessionId());
@@ -484,6 +485,8 @@ public class TradeEngine {
                 .buyerUuid(session.getBuyerUuid())
                 .sellerUuid(session.getSellerUuid())
                 .itemStackData(serializeItem(session.getOfferedItem()))
+                // The key the economy data counts by: the material, plus a hash when the item has meta (#2902)
+                .itemType(org.fourz.BarterShops.capture.ItemKeys.of(session.getOfferedItem()))
                 .quantity(session.getOfferedQuantity())
                 .currencyMaterial(session.getRequestedItem() != null ?
                         session.getRequestedItem().getType().name() : null)
@@ -509,6 +512,14 @@ public class TradeEngine {
         } else {
             logger.debug("Trade logged (no persistence - TradeServiceImpl not available): " + transactionId);
             notifyWebhook(shopIdStr);
+        }
+    }
+
+    /** One stock reading after a completed trade, from the inventory the trade just changed (#2902). */
+    private void captureStock(BarterSign shop, ItemStack offered, Inventory shopInv) {
+        org.fourz.BarterShops.capture.EconomyCapture capture = plugin.getEconomyCapture();
+        if (capture != null && shop != null) {
+            capture.tradeStock(shop.getShopId(), offered, shopInv);
         }
     }
 
@@ -670,6 +681,7 @@ public class TradeEngine {
                 tempSession.setState(TradeSession.TradeState.COMPLETED);
                 String transactionId = UUID.randomUUID().toString();
                 logTrade(tempSession, transactionId, source);
+                captureStock(shop, offering, shopInv);
                 fallbackTracker.recordSuccess();
                 logger.info("Withdrawal trade completed (" + source + "): " + transactionId + " for " + buyer.getName());
                 future.complete(TradeResultDTO.success(transactionId));

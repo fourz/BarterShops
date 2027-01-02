@@ -49,7 +49,8 @@ class ConnectionProviderSqliteFallbackTest {
              ResultSet rs = stmt.executeQuery(
                      "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name LIKE 'bs_%'")) {
             assertTrue(rs.next(), "query returned no rows");
-            assertEquals(9, rs.getInt(1));
+            // 9 tables of the base schema and the 3 capture tables of fourz/Ravenkaft-Dev#2902
+            assertEquals(12, rs.getInt(1));
         }
     }
 

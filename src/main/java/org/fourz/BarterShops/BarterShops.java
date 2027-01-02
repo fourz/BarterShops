@@ -76,6 +76,9 @@ public class BarterShops extends JavaPlugin {
     private RetentionManager retentionManager;
 
     private IShopGroupRepository shopGroupRepository;
+    /** Economy data capture (fourz/Ravenkaft-Dev#2902); null when the database layer did not start. */
+    private org.fourz.BarterShops.data.repository.impl.EconomyCaptureRepositoryImpl economyCaptureRepository;
+    private org.fourz.BarterShops.capture.EconomyCapture economyCapture;
     private IShopGroupService shopGroupService;
     // Periodic co-owner cache reload, so changes made on another server show up (#2118)
     private org.bukkit.scheduler.BukkitTask groupCacheRefreshTask;
@@ -138,6 +141,11 @@ public class BarterShops extends JavaPlugin {
         // Load signs from database now that both signManager and shopRepository are initialized
         if (signManager != null && shopRepository != null) {
             signManager.loadSignsFromDatabase();
+        }
+
+        // Economy data capture: prune, item_type backfill and the stock timer (#2902)
+        if (economyCapture != null) {
+            economyCapture.start();
         }
 
         // Initialize shop group service (after signManager + repositories)
@@ -222,6 +230,9 @@ public class BarterShops extends JavaPlugin {
             this.tradeRepository = new TradeRepositoryImpl(this, connectionProvider, fallbackTracker);
             this.tradeService = new TradeServiceImpl(this, tradeRepository, fallbackTracker);
             this.shopGroupRepository = new ShopGroupRepositoryImpl(this, connectionProvider, fallbackTracker);
+            this.economyCaptureRepository = new org.fourz.BarterShops.data.repository.impl
+                    .EconomyCaptureRepositoryImpl(this, connectionProvider, fallbackTracker);
+            this.economyCapture = new org.fourz.BarterShops.capture.EconomyCapture(this, economyCaptureRepository);
 
             logger.info("Database layer initialized successfully (" + connectionProvider.getDatabaseType() + ")");
         } catch (Exception e) {
@@ -631,6 +642,17 @@ public class BarterShops extends JavaPlugin {
             }
         });
 
+        cleanupManager("economyCapture", () -> {
+            if (economyCapture != null) {
+                economyCapture.stop();
+                economyCapture = null;
+            }
+            if (economyCaptureRepository != null) {
+                economyCaptureRepository.shutdown();
+                economyCaptureRepository = null;
+            }
+        });
+
         cleanupManager("tradeService", () -> {
             tradeService = null;
         });
@@ -754,6 +776,11 @@ public class BarterShops extends JavaPlugin {
 
     public IShopRepository getShopRepository() {
         return shopRepository;
+    }
+
+    /** Economy data capture (#2902). Null when the database layer did not start: check before use. */
+    public org.fourz.BarterShops.capture.EconomyCapture getEconomyCapture() {
+        return economyCapture;
     }
 
     public IConnectionProvider getConnectionProvider() {
