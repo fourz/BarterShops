@@ -816,6 +816,7 @@ public class SignInteraction {
         }
 
         if (playerPayment < paymentAmount) {
+            captureAttempt(barterSign, player, offering, TradeFailureText.Reason.NO_PAYMENT);
             showTemporaryStatus(sign, barterSign, "\u00A7eNeed: " + paymentAmount,
                                "\u00A7e" + formatItemName(paymentItem));
             return;
@@ -836,6 +837,16 @@ public class SignInteraction {
      * Processes trade for NON-STACKABLE shops.
      * Trades any item from chest for the configured price.
      */
+    /**
+     * Records a refused trade for the economy data (fourz/Ravenkaft-Dev#2902). The refusals that end
+     * here, before the trade engine runs, never reach {@link #reportFailure}.
+     */
+    private void captureAttempt(BarterSign barterSign, Player player, ItemStack item, TradeFailureText.Reason reason) {
+        if (plugin.getEconomyCapture() != null) {
+            plugin.getEconomyCapture().attempt(barterSign.getShopId(), player.getUniqueId(), item, reason);
+        }
+    }
+
     private void processNonStackableTrade(Player player, Sign sign, BarterSign barterSign, TradeEngine tradeEngine) {
         logger.debug("Processing non-stackable trade for " + player.getName());
 
@@ -911,6 +922,9 @@ public class SignInteraction {
             }
         }
         if (playerPayment < paymentAmount) {
+            // The item key is the set item in Exact mode and null in Bin mode (any item of the chest).
+            captureAttempt(barterSign, player, barterSign.isExactShop() ? barterSign.getItemOffering() : null,
+                    TradeFailureText.Reason.NO_PAYMENT);
             showTemporaryStatus(sign, barterSign, "\u00A7eNeed: " + paymentAmount,
                                "\u00A7e" + formatItemName(paymentItem));
             logger.debug("Trade rejected - insufficient payment. Have: " + playerPayment +
@@ -931,6 +945,7 @@ public class SignInteraction {
                 }
             }
             if (offering == null) {
+                captureAttempt(barterSign, player, configured, TradeFailureText.Reason.OUT_OF_STOCK);
                 showTemporaryStatus(sign, barterSign, "\u00A7cOut of", "\u00A7cstock");
                 logger.debug("Trade rejected - configured offering not in the chest");
                 return;
@@ -949,6 +964,8 @@ public class SignInteraction {
             }
         }
         if (stock.isEmpty()) {
+            // A bin has no set item, so the attempt has no item key.
+            captureAttempt(barterSign, player, null, TradeFailureText.Reason.OUT_OF_STOCK);
             showTemporaryStatus(sign, barterSign, "\u00A7cNo items", "\u00A7cin shop");
             logger.debug("Trade rejected - no items in the bin");
             return;

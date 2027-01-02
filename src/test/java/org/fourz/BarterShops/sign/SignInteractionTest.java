@@ -395,4 +395,103 @@ class SignInteractionTest {
             verify(owner, never()).sendMessage(anyString());
         }
     }
+
+    // ====== Economy capture of refusals before the trade engine (fourz/Ravenkaft-Dev#2902) ======
+
+    @Nested
+    @DisplayName("Economy capture: non-stackable refusals")
+    class CaptureNonStackableTests {
+
+        private org.fourz.BarterShops.capture.EconomyCapture capture;
+        private ItemStack sword;
+
+        @BeforeEach
+        void setUpShop() {
+            capture = mock(org.fourz.BarterShops.capture.EconomyCapture.class);
+            when(plugin.getEconomyCapture()).thenReturn(capture);
+            when(tradeEngine.isInFallbackMode()).thenReturn(false);
+            when(sign.getSide(org.bukkit.block.sign.Side.FRONT)).thenReturn(mock(org.bukkit.block.sign.SignSide.class));
+            when(customer.hasPermission("bartershops.use")).thenReturn(true);
+            // BarterSign.isCustomer: only a survival player is a customer.
+            when(customer.getGameMode()).thenReturn(org.bukkit.GameMode.SURVIVAL);
+
+            sword = stackWithSize(Material.DIAMOND_SWORD, 1, 1);
+            barterSign = new BarterSign.Builder()
+                .id(UUID.randomUUID().toString())
+                .owner(ownerUuid)
+                .container(container)
+                .mode(ShopMode.BOARD)
+                .type(SignType.SELL)
+                .signLocation(new org.bukkit.Location(null, 10, 64, 10))
+                .signSideDisplayFront(mock(org.bukkit.block.sign.SignSide.class))
+                .signSideDisplayBack(mock(org.bukkit.block.sign.SignSide.class))
+                .build();
+            barterSign.setShopId(7);
+            barterSign.configureStackableShop(sword, 1);
+            barterSign.setStackable(false);
+            barterSign.configurePrice(new ItemStack(Material.EMERALD, 1), 2);
+
+            // The chest is empty; the customer holds the payment.
+            when(inventory.getContents()).thenReturn(new ItemStack[]{null, null, null});
+            ItemStack payment = payment(5);
+            when(interactEvent.getItem()).thenReturn(payment);
+            when(playerInventory.getItemInMainHand()).thenReturn(payment);
+            when(playerInventory.getContents()).thenReturn(new ItemStack[]{payment});
+        }
+
+        /**
+         * Emeralds in the customer's inventory. ItemStack.isSimilar reads the item factory of a running
+         * server, so the stack answers it here: it is the payment.
+         */
+        private ItemStack payment(int amount) {
+            ItemStack stack = spy(new ItemStack(Material.EMERALD, amount));
+            doReturn(true).when(stack).isSimilar(any());
+            return stack;
+        }
+
+        @Test
+        @DisplayName("Exact mode, item not in the chest: OUT_OF_STOCK with the set item")
+        void exactShop_empty_recordsOutOfStockWithTheItem() {
+            barterSign.setNonStackMode(org.fourz.BarterShops.shop.NonStackMode.EXACT);
+            assertTrue(barterSign.isExactShop());
+
+            signInteraction.handleLeftClick(customer, sign, barterSign, interactEvent);
+
+            verify(capture).attempt(eq(7), eq(customerUuid), same(barterSign.getItemOffering()),
+                eq(org.fourz.BarterShops.trade.TradeFailureText.Reason.OUT_OF_STOCK));
+            verify(tradeEngine, never()).initiateTrade(any(), any());
+        }
+
+        @Test
+        @DisplayName("Bin mode, empty chest: OUT_OF_STOCK with no item")
+        void binShop_empty_recordsOutOfStockWithNoItem() {
+            barterSign.setNonStackMode(org.fourz.BarterShops.shop.NonStackMode.BIN);
+            assertTrue(barterSign.isBinShop());
+
+            signInteraction.handleLeftClick(customer, sign, barterSign, interactEvent);
+
+            verify(capture).attempt(eq(7), eq(customerUuid), isNull(),
+                eq(org.fourz.BarterShops.trade.TradeFailureText.Reason.OUT_OF_STOCK));
+        }
+
+        @Test
+        @DisplayName("Customer without the payment: NO_PAYMENT, and no OUT_OF_STOCK")
+        void customerWithoutPayment_recordsNoPayment() {
+            barterSign.setNonStackMode(org.fourz.BarterShops.shop.NonStackMode.EXACT);
+            ItemStack one = payment(1);
+            when(interactEvent.getItem()).thenReturn(one);
+            when(playerInventory.getItemInMainHand()).thenReturn(one);
+            when(playerInventory.getContents()).thenReturn(new ItemStack[]{one});
+
+            // The "Need: 2 Emerald" sign text formats an item name, which reads the server's item factory.
+            try (MockedStatic<SignDisplay> signDisplayStatic = mockStatic(SignDisplay.class)) {
+                signInteraction.handleLeftClick(customer, sign, barterSign, interactEvent);
+            }
+
+            verify(capture).attempt(eq(7), eq(customerUuid), same(barterSign.getItemOffering()),
+                eq(org.fourz.BarterShops.trade.TradeFailureText.Reason.NO_PAYMENT));
+            verify(capture, never()).attempt(anyInt(), any(), any(),
+                eq(org.fourz.BarterShops.trade.TradeFailureText.Reason.OUT_OF_STOCK));
+        }
+    }
 }
