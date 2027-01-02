@@ -112,6 +112,32 @@ public class ShopConfigManager {
      * @param barterSign The BarterSign to populate
      * @param dto The ShopDataDTO containing persisted configuration
      */
+    /**
+     * A SELL or BUY row as the BARTER row it now is (#2882), or null if it is not SELL/BUY.
+     * Only a row with no payment list gets its price as the one payment option; a row that already
+     * has payments (every production SELL row, 2027-01-01) keeps them. Pure, so start-up can save
+     * the result and a second start-up finds nothing to change.
+     */
+    public static ShopDataDTO asBarter(ShopDataDTO dto) {
+        if (dto == null || !isRetiredType(dto)) return null;
+        java.util.Map<String, String> meta = new java.util.HashMap<>(dto.metadata() != null ? dto.metadata() : java.util.Map.of());
+        String payments = meta.get("shop_config_accepted_payments");
+        if (payments == null || payments.isBlank() || payments.trim().equals("[]")) {
+            var price = dto.getConfiguredPriceItem();
+            int amount = dto.getConfiguredPriceAmount();
+            if (price != null && amount > 0) {
+                var payment = price.clone();
+                payment.setAmount(amount);
+                String json = org.fourz.BarterShops.data.ShopConfigSerializer.serializeItemStackList(java.util.List.of(payment));
+                if (json != null) meta.put("shop_config_accepted_payments", json);
+            }
+        }
+        return new ShopDataDTO(dto.shopId(), dto.ownerUuid(), dto.shopName(), ShopDataDTO.ShopType.BARTER,
+            dto.locationWorld(), dto.locationX(), dto.locationY(), dto.locationZ(),
+            dto.chestLocationWorld(), dto.chestLocationX(), dto.chestLocationY(), dto.chestLocationZ(),
+            dto.isActive(), dto.createdAt(), dto.lastModified(), meta, dto.groupId());
+    }
+
     static boolean isRetiredType(ShopDataDTO dto) {
         return dto.shopType() == ShopDataDTO.ShopType.SELL || dto.shopType() == ShopDataDTO.ShopType.BUY;
     }
